@@ -1,6 +1,6 @@
-# Launchpad · Phase 4
+# Launchpad · Phase 5
 
-Find the likely Node.js app folder inside a ZIP. Check the start command and Node.js version settings without executing uploaded code. These settings cannot prove that the app will run.
+Find the likely Node.js app folder inside a ZIP. Check the start command, Node.js version settings and database clues without executing uploaded code. These settings cannot prove that the app will run.
 
 ## Run locally
 
@@ -24,6 +24,22 @@ The server checks for package.json at any depth, skipping node_modules, .git, di
 A start script yields a standard launcher based on the declared package manager or a sibling lockfile. The default is npm. The analyzer never returns the script body. Development commands may not work for hosting. A sibling server.js without an explicit start script is only a clue.
 
 The detector compares engines.node and volta.node in package.json with numeric .nvmrc and .node-version settings in the same folder. It flags conflicts rather than choosing a winner. Missing settings, unsupported aliases and unreadable version files can give an unknown result. Version hints are capped at 256 bytes per file. No uploaded scripts are executed or dependencies installed.
+
+## Database check
+
+Run `npm run demo:database` in the project directory. Upload one generated file at a time. These tiny examples only demonstrate database detection, so the start command and Node.js version will be unknown.
+
+| Example | Expected result | Evidence |
+| --- | --- | --- |
+| demo-mongodb.zip | MongoDB · Likely | Listed package |
+| demo-postgresql.zip | PostgreSQL · Detected | Prisma database setting |
+| demo-mysql.zip | MySQL · Likely | Driver import |
+| demo-sqlite.zip | SQLite · Detected | Prisma database setting |
+| demo-unknown.zip | Unknown | No supported clue |
+
+The analyzer checks direct dependencies, literal imports in JavaScript and TypeScript, Prisma datasource providers and literal dialect settings. It can report several possibilities. A detected setting does not prove a connection works. Dynamic settings and unsupported databases may be missed. Unknown does not mean no database is needed.
+
+The source scan uses at most 256 KiB per file and 4 MiB per ZIP. It flags incomplete checks when relevant files exceed these limits. Test and example folders are ignored for database identification. Source buffers are cleared after analysis. No connection is attempted.
 
 ## Verify
 

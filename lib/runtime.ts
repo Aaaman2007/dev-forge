@@ -1,6 +1,6 @@
 import { minVersion, Range } from "semver";
 
-type Finding = {
+export type Finding = {
   status: "Detected" | "Likely" | "Unknown" | "Conflicting";
   value?: string;
   reason: string;

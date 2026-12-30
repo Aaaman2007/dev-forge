@@ -1,4 +1,5 @@
-import { RuntimeDetector, type Runtime } from "./runtime";
+import { DatabaseDetector } from "./database";
+import { RuntimeDetector, type Runtime, type Finding } from "./runtime";
 import { MiB } from "./limits";
 
 const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
@@ -9,10 +10,12 @@ export type ProjectResult = {
   next: string;
   root?: string;
   runtime?: Runtime;
+  databases?: Finding[];
 };
 
 // Keep at most one candidate. A second manifest makes the root ambiguous.
 export class ProjectDetector {
+  private database = new DatabaseDetector();
   private runtime = new RuntimeDetector();
   private count = 0;
   private root = "";
@@ -23,7 +26,10 @@ export class ProjectDetector {
     const parts = path.split("/");
     const name = parts.pop()!;
     if (parts.some(p => ignored.has(p.toLowerCase()))) return;
-    if (name !== "package.json") return this.runtime.begin(path, name, size);
+    if (name !== "package.json") {
+      const runtime = this.runtime.begin(path, name, size);
+      return runtime ?? this.database.begin(path, size);
+    }
     if (++this.count > 1 || size > MiB) return;
     this.root = parts.join("/") || ".";
     const data = this.manifest = Buffer.alloc(size);
@@ -75,12 +81,14 @@ export class ProjectDetector {
     return {
       status: "found", title: "We found a likely Node.js project",
       root: this.root,
+      databases: this.database.result(this.root, fields),
       runtime: this.runtime.result(this.root, fields),
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }
 
   clear() {
+    this.database.clear();
     this.runtime.clear();
     this.manifest?.fill(0);
   }

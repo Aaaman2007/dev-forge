@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import type { Finding } from "../lib/runtime";
 import type { ProjectResult } from "../lib/project";
 import { uploadLimit } from "../lib/limits";
 
 function Setting({ label, finding }: {
   label: string;
-  finding: NonNullable<ProjectResult["runtime"]>["start"];
+  finding: Finding;
 }) {
   const certain = finding.status === "Detected";
   return (
@@ -87,6 +88,11 @@ export default function Upload() {
           <Setting label="Start command" finding={project.runtime.start} />
           <Setting label="Node.js version" finding={project.runtime.node} />
         </>}
+        {project?.databases?.map(finding => (
+          <Setting key={finding.value ?? "unknown"}
+            label={finding.value ? "Database · " + finding.value : "Database check"}
+            finding={{ ...finding, value: undefined }} />
+        ))}
       </div>
     </section>
   );

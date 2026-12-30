@@ -192,3 +192,86 @@ test("supports a declared range, a Volta pin and absent settings", async () => {
 test("does not report settings from ambiguous projects", async () => {
   expect(await detect({scripts: {start: "node index.js"}}, {"other/package.json": "{}"})).toBeUndefined();
 });
+
+async function databaseReport(fields: object, extra: Record<string, string> = {}) {
+  const files = Object.fromEntries(Object.entries(extra).map(([name, text]) => [name, strToU8(text)]));
+  const response = await send(zipSync({
+    ...files, "site/package.json": strToU8(JSON.stringify({ name: "demo", ...fields })),
+  }));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(JSON.stringify(result)).not.toMatch(/fake-password|private-host|private-user|private-source/);
+  return result.project.databases;
+}
+
+test.each([
+  ["mongoose", "MongoDB"], ["mongodb", "MongoDB"], ["pg", "PostgreSQL"],
+  ["postgres", "PostgreSQL"], ["mysql2", "MySQL"], ["better-sqlite3", "SQLite"],
+])("treats a listed %s dependency as a clue", async (pkg, engine) => {
+  const report = await databaseReport({dependencies: {[pkg]: "1.0.0"}});
+  expect(report).toEqual([expect.objectContaining({status: "Likely", value: engine})]);
+  expect(report[0].reason).toContain("lists");
+});
+
+test.each([
+  ["const db = require('mysql2/promise');", "MySQL"],
+  ["import { Pool } from 'pg';", "PostgreSQL"],
+  ["await import('mongoose');", "MongoDB"],
+  ["import { DatabaseSync } from 'node:sqlite';", "SQLite"],
+])("checks a source import without returning its contents", async (code, engine) => {
+  const result = await databaseReport({}, {
+    "site/src/private-source.ts": code + " const url='postgres://private-user:fake-password@private-host/db';",
+  });
+  expect(result).toHaveLength(1);
+  expect(result[0]).toMatchObject({value: engine, status: "Likely"});
+  expect(result[0].reason).toContain("loads");
+});
+
+test("prefers a Prisma setting over repeated package hints", async () => {
+  const report = await databaseReport({dependencies: {pg: "*", postgres: "*"}}, {
+    "site/prisma/schema.prisma": 'datasource db {\n provider = "postgresql"\n url = "postgres://private-user:fake-password@private-host/db"\n}',
+    "site/db.js": "require('pg')",
+  });
+  expect(report).toEqual([expect.objectContaining({status: "Detected", value: "PostgreSQL"})]);
+});
+
+test("keeps multiple possible databases separate", async () => {
+  const report = await databaseReport({devDependencies: {sqlite3: "*"}}, {
+    "site/config.js": "const options = { dialect: 'mysql' };",
+  });
+  expect(report).toHaveLength(2);
+  expect(report[0]).toMatchObject({status: "Detected", value: "MySQL"});
+  expect(report[1]).toMatchObject({status: "Likely", value: "SQLite"});
+});
+
+test("avoids guesses from generic tools, comments, examples and unrelated files", async () => {
+  const report = await databaseReport({dependencies: {sequelize: "*", "@prisma/client": "*"}}, {
+    "site/db.js": "// require('mysql')\n/* import db from 'pg' */\nconst tip = \"require('mongodb')\";",
+    "site/examples/demo.js": "require('pg')",
+    "site/tests/app.js": "require('sqlite3')",
+    "site/db.spec.js": "require('pg')",
+    "site/.env": "DATABASE_URL=postgres://private-user:fake-password@private-host/db",
+    "site/node_modules/demo/db.js": "require('mongoose')",
+    "site/dist/index.js": "require('mysql')",
+    "site2/db.js": "require('sqlite3')",
+    "site/schema.prisma": 'generator client { provider = "mysql" }',
+  });
+  expect(report).toEqual([expect.objectContaining({status: "Unknown"})]);
+});
+
+test("marks an incomplete scan when a source file exceeds the limit", async () => {
+  const report = await databaseReport({}, {"site/app.js": " ".repeat(256 * 1024 + 1)});
+  expect(report[0].reason).toContain("incomplete");
+});
+
+test("does not guess a database when the root is ambiguous", async () => {
+  expect(await databaseReport({dependencies: {mongoose: "*"}}, {"other/package.json": "{}"})).toBeUndefined();
+});
+
+test("explains SQLite storage without exposing file paths", async () => {
+  const report = await databaseReport({}, {
+    "site/schema.prisma": 'datasource db { provider = "sqlite"\n url = "file:private-source.db" }',
+  });
+  expect(report[0]).toMatchObject({value: "SQLite", status: "Detected"});
+  expect(report[0].next).toContain("restarts");
+});
