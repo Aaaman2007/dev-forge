@@ -8,8 +8,8 @@ export function checklist(project: ProjectResult, lang: Language): Step[] {
   if (project.status !== "found" || !project.runtime) return [];
   const { start, node } = project.runtime;
   const rows: Step[] = [
-    {title: t("folder"), status: t("Likely"), value: project.root === "." ? t("root") : project.root,
-      next: t("confirmFolder")},
+    {title: t("folder"), status: t("Likely"), value: project.root === "." ? t("root") : project.root ?? t("hiddenFolder"),
+      next: t(project.root ? "confirmFolder" : "reviewFolder")},
     {title: t("start"), status: t(start.status), value: start.value,
       next: t(start.status === "Detected" ? "startFound" : start.status === "Likely" ? "startLikely"
         : start.status === "Conflicting" ? "startConflict" : "startUnknown")},

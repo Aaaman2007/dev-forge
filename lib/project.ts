@@ -1,3 +1,4 @@
+import { sensitiveLabel } from "./privacy";
 import { SourceCollector } from "./sources";
 import { environmentReport, type EnvironmentReport } from "./environment";
 import { databaseFindings } from "./database";
@@ -84,7 +85,7 @@ export class ProjectDetector {
     const sources = this.sources.select(this.root);
     return {
       status: "found", title: "We found a likely Node.js project",
-      root: this.root,
+      root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
       environment: environmentReport(sources),
       runtime: this.runtime.result(this.root, fields),

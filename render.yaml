@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dev-forge-launchpad
+    runtime: node
+    branch: main
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"

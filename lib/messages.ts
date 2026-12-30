@@ -25,6 +25,8 @@ export const messages = {
   Check: ["Check", "जाँचें", "Check karo"],
   folder: ["App folder", "ऐप का फ़ोल्डर", "App ka folder"],
   root: ["Top level of your ZIP", "ZIP का मुख्य फ़ोल्डर", "ZIP ka main folder"],
+  hiddenFolder: ["Folder name hidden for privacy", "गोपनीयता के लिए फ़ोल्डर का नाम छिपाया गया है", "Privacy ke liye folder ka naam chhupaya hai"],
+  reviewFolder: ["Check that your ZIP contains the folder where your app starts.", "जाँचें कि ZIP में वह फ़ोल्डर है जहाँ से ऐप चलता है।", "Check karo ki ZIP mein app start karne wala folder hai."],
   confirmFolder: ["Check that this is the folder you use to start your app on your laptop.", "देखें कि आप लैपटॉप पर इसी फ़ोल्डर से ऐप चलाते हैं।", "Check karo ki laptop par isi folder se app chalate ho."],
   start: ["Start command", "ऐप शुरू करने की कमांड", "App start karne ki command"],
   startFound: ["Save this command for the start setting on the service that will run your app online.", "जो सेवा आपका ऐप ऑनलाइन चलाएगी, उसकी स्टार्ट सेटिंग के लिए यह कमांड लिख लें।", "Jo service app online chalayegi, uski start setting ke liye ye command note kar lo."],

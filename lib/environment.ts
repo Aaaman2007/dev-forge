@@ -1,3 +1,4 @@
+import { sensitiveLabel } from "./privacy";
 import { isExample, tokens, type Sources } from "./sources";
 
 type Evidence = "guard" | "fallback" | "reference" | "example" | "prisma";
@@ -108,7 +109,7 @@ export function environmentReport(sources: Sources): EnvironmentReport {
   const record: RecordName = (name, kind) => {
     // Never echo arbitrary expressions, URL fragments or token-shaped keys.
     if (!/^[A-Za-z_]\w{0,63}$/.test(name) ||
-        /^(?:gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|AIza|sk_|xox[baprs]_)/.test(name) ||
+        sensitiveLabel(name) ||
         (evidence.size >= 100 && !evidence.has(name))) {
       partial = true;
       return;

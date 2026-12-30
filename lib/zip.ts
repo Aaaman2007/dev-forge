@@ -10,7 +10,9 @@ export class UploadError extends Error {
 
 function checkName(name: string) {
   const parts = name.replace(/\/$/, "").split("/");
-  if (name.length > 1024 || /[\\:\x00-\x1f\x7f]/.test(name) ||
+  if (name.length > 1024 || parts.length > 64 ||
+      /[\u202a-\u202e\u2066-\u2069]/.test(name) ||
+      parts.some(p => /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)) || /[\\:\x00-\x1f\x7f]/.test(name) ||
       parts.some(p => !p || p === "." || p === ".." || /[. ]$/.test(p))) {
     throw new UploadError("path");
   }
@@ -24,6 +26,8 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
   });
   const project = new ProjectDetector();
   const names = new Set<string>();
+  const filePaths = new Set<string>();
+  const parents = new Set<string>();
   let files = 0, total = 0, actual = 0;
   try {
     if (zip.entryCount > 2000) throw new UploadError("count", 413);
@@ -35,6 +39,16 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
       const key = entry.fileName.normalize().replace(/\/$/, "").toLowerCase();
       if (names.has(key)) throw new UploadError("duplicate");
       names.add(key);
+      // A file cannot also be a directory, regardless of archive entry order.
+      for (let slash = key.indexOf("/"); slash !== -1; slash = key.indexOf("/", slash + 1)) {
+        const parent = key.slice(0, slash);
+        if (filePaths.has(parent)) throw new UploadError("duplicate");
+        parents.add(parent);
+      }
+      if (!directory) {
+        if (parents.has(key)) throw new UploadError("duplicate");
+        filePaths.add(key);
+      }
       const kind = (entry.externalFileAttributes >>> 16) & 0xf000;
       if ((kind && kind !== (directory ? 0x4000 : 0x8000)) || (entry.externalFileAttributes & 0x400)) {
         throw new UploadError("links");
@@ -45,6 +59,9 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
       if (entry.uncompressedSize > 10 * MiB || total > 100 * MiB) {
         throw new UploadError("large", 413);
       }
+      if (!Number.isSafeInteger(entry.compressedSize) || entry.compressedSize > bytes.length ||
+          !Number.isSafeInteger(entry.relativeOffsetOfLocalHeader) ||
+          entry.relativeOffsetOfLocalHeader >= bytes.length) throw new Error();
       const header = await zip.readLocalFileHeaderPromise(entry);
       if (!header.fileName.equals(entry.fileNameRaw) ||
           header.compressionMethod !== entry.compressionMethod ||
@@ -65,6 +82,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
       if (!directory) files++;
     }
     if (!files) throw new UploadError("empty");
+    signal.throwIfAborted();
     return { files, project: project.result() };
   } finally {
     project.clear();

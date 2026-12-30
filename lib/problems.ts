@@ -13,6 +13,8 @@ export const problems = {
   links: ["Remove links and special files, then make a new ZIP.", "लिंक और विशेष फ़ाइलें हटाकर ZIP बनाएँ।", "Links aur special files hata kar ZIP banao."],
   password: ["Choose a ZIP without a password.", "बिना पासवर्ड वाली ZIP चुनें।", "Bina password wali ZIP chuno."],
   empty: ["Choose a ZIP containing your project files.", "अपने प्रोजेक्ट की फ़ाइलों वाली ZIP चुनें।", "Project files wali ZIP chuno."],
+  rate: ["Too many uploads. Wait a minute and try again.", "बहुत सारे अपलोड हुए हैं। एक मिनट बाद फिर कोशिश करें।", "Bahut uploads ho gaye. Ek minute baad try karo."],
+  origin: ["Upload directly from the Launchpad page.", "Launchpad के पेज से सीधे अपलोड करें।", "Launchpad page se seedha upload karo."],
   busy: ["We’re busy. Try again in a moment.", "अभी जाँच नहीं हो पा रही। थोड़ी देर बाद कोशिश करें।", "Abhi busy hain. Thodi der baad try karo."],
   timeout: ["The upload timed out. Try a smaller ZIP.", "अपलोड में बहुत समय लगा। छोटी ZIP आज़माएँ।", "Upload mein zyada time laga. Chhoti ZIP try karo."],
   broken: ["We couldn’t read this ZIP. Make a fresh ZIP of your project and try again.", "ZIP पढ़ नहीं पाए। प्रोजेक्ट की नई ZIP बनाएँ।", "ZIP padh nahi paaye. Project ki fresh ZIP banao."],
