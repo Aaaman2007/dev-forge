@@ -110,3 +110,85 @@ test("rejects a bad path even after a valid manifest", async () => {
   expect(response.status).toBe(400);
   expect((await response.json()).project).toBeUndefined();
 });
+
+async function detect(fields: object, extras: Record<string, string> = {}) {
+  const entries = Object.fromEntries(Object.entries(extras).map(([path, value]) => [path, strToU8(value)]));
+  const response = await send(zipSync({
+    ...entries, "site/package.json": strToU8(JSON.stringify(fields)),
+  }));
+  expect(response.status).toBe(200);
+  return (await response.json()).project.runtime;
+}
+
+test("reports a standard launcher without exposing script bodies or version comments", async () => {
+  const result = await detect({ scripts: { start: "API_KEY=secret-value node app.js" } },
+    {"site/.nvmrc": "24 # secret-value"});
+  expect(result.start).toMatchObject({status: "Detected", value: "npm start"});
+  expect(result.node.status).toBe("Unknown");
+  expect(JSON.stringify(result)).not.toContain("secret-value");
+});
+
+test.each([
+  ["yarn.lock", "yarn start"], ["pnpm-lock.yaml", "pnpm start"],
+  ["package-lock.json", "npm start"], ["bun.lock", "bun run start"],
+])("uses the local %s for Next.js", async (lock, expected) => {
+  const result = await detect({ scripts: { start: "next start" } }, {["site/" + lock]: "", "other/yarn.lock": ""});
+  expect(result.start.value).toBe(expected);
+});
+
+test("checks packageManager against lock files", async () => {
+  const fields = { packageManager: "pnpm@10", scripts: {start: "node index.js"} };
+  expect((await detect(fields)).start.value).toBe("pnpm start");
+  expect((await detect(fields, {"site/yarn.lock": ""})).start.status).toBe("Conflicting");
+});
+
+test("treats a local server.js as a clue, not proof", async () => {
+  const fields = {name: "express-site", main: "index.js"};
+  expect((await detect(fields, {"site/server.js": ""})).start.status).toBe("Likely");
+  expect((await detect(fields, {"server.js": ""})).start.status).toBe("Unknown");
+});
+
+test.each([{dev: "next dev"}, {start: "   "}, {start: "vite --host"}, {start: "nodemon app.js"}, {start: 123}])("avoids recommending development or invalid scripts", async scripts => {
+  const result = await detect({scripts});
+  expect(result.start.status).toBe("Unknown");
+  expect(result.start.value).toBeUndefined();
+});
+
+test.each([
+  [">=20 <23", "v22.4.0", "Detected", "22.4.0"],
+  ["18 || 22", "22", "Detected", "22"],
+  ["^20.1.0", "22", "Conflicting", undefined],
+  [">=22.5", "22.3.0", "Conflicting", undefined],
+  [">=20", "lts/*", "Unknown", undefined],
+  ["secret-value", "24", "Unknown", undefined],
+])("compares %s with .nvmrc %s", async (range, pin, status, value) => {
+  const result = await detect({engines: {node: range}}, {"site/.nvmrc": pin});
+  expect(result.node.status).toBe(status);
+  expect(result.node.value).toBe(value);
+  expect(JSON.stringify(result)).not.toContain("secret-value");
+});
+
+test("uses only sibling version files, including when they appear after package.json", async () => {
+  const response = await send(zipSync({
+    ".nvmrc": strToU8("16"),
+    "site/package.json": strToU8('{"name":"app"}'),
+    "site/.node-version": strToU8("24\n"),
+    "site/node_modules/other/.nvmrc": strToU8("18"),
+  }));
+  expect((await response.json()).project.runtime.node.value).toBe("24");
+});
+
+test("flags incompatible pins even when both are allowed by the app", async () => {
+  const result = await detect({engines: {node: ">=18"}}, {"site/.nvmrc": "20", "site/.node-version": "22"});
+  expect(result.node.status).toBe("Conflicting");
+});
+
+test("supports a declared range, a Volta pin and absent settings", async () => {
+  expect((await detect({engines: {node: ">=20"}})).node.value).toBe(">=20");
+  expect((await detect({name: "app", volta: {node: "22.1.0"}})).node.value).toBe("22.1.0");
+  expect((await detect({name: "app"})).node.status).toBe("Unknown");
+});
+
+test("does not report settings from ambiguous projects", async () => {
+  expect(await detect({scripts: {start: "node index.js"}}, {"other/package.json": "{}"})).toBeUndefined();
+});

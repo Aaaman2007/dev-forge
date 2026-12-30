@@ -1,3 +1,4 @@
+import { RuntimeDetector, type Runtime } from "./runtime";
 import { MiB } from "./limits";
 
 const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
@@ -7,10 +8,12 @@ export type ProjectResult = {
   title: string;
   next: string;
   root?: string;
+  runtime?: Runtime;
 };
 
 // Keep at most one candidate. A second manifest makes the root ambiguous.
 export class ProjectDetector {
+  private runtime = new RuntimeDetector();
   private count = 0;
   private root = "";
   private manifest?: Buffer;
@@ -18,7 +21,9 @@ export class ProjectDetector {
 
   begin(path: string, size: number) {
     const parts = path.split("/");
-    if (parts.pop() !== "package.json" || parts.some(p => ignored.has(p.toLowerCase()))) return;
+    const name = parts.pop()!;
+    if (parts.some(p => ignored.has(p.toLowerCase()))) return;
+    if (name !== "package.json") return this.runtime.begin(path, name, size);
     if (++this.count > 1 || size > MiB) return;
     this.root = parts.join("/") || ".";
     const data = this.manifest = Buffer.alloc(size);
@@ -70,11 +75,13 @@ export class ProjectDetector {
     return {
       status: "found", title: "We found a likely Node.js project",
       root: this.root,
+      runtime: this.runtime.result(this.root, fields),
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }
 
   clear() {
+    this.runtime.clear();
     this.manifest?.fill(0);
   }
 }

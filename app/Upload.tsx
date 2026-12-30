@@ -4,6 +4,25 @@ import { useState } from "react";
 import type { ProjectResult } from "../lib/project";
 import { uploadLimit } from "../lib/limits";
 
+function Setting({ label, finding }: {
+  label: string;
+  finding: NonNullable<ProjectResult["runtime"]>["start"];
+}) {
+  const certain = finding.status === "Detected";
+  return (
+    <div className="mt-3 rounded-xl border border-slate-200 p-4 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{label}</h2>
+        <span className={`rounded-full px-2 py-1 text-xs font-medium ${certain
+          ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{finding.status}</span>
+      </div>
+      {finding.value && <code className="mt-2 block text-lg font-semibold text-blue-700">{finding.value}</code>}
+      <p className="mt-2 text-slate-600">{finding.reason}</p>
+      <p className="mt-2">{finding.next}</p>
+    </div>
+  );
+}
+
 export default function Upload() {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
@@ -64,6 +83,10 @@ export default function Upload() {
             <p className="mt-3 text-xs">{message}</p>
           </div>
         ) : message && <p className="text-red-800">{message}</p>}
+        {project?.runtime && <>
+          <Setting label="Start command" finding={project.runtime.start} />
+          <Setting label="Node.js version" finding={project.runtime.node} />
+        </>}
       </div>
     </section>
   );

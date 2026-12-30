@@ -1,6 +1,6 @@
-# Launchpad · Phase 3
+# Launchpad · Phase 4
 
-Find the likely Node.js app folder inside a ZIP. This version checks project structure only. It does not decide how to start the app or whether it can go live.
+Find the likely Node.js app folder inside a ZIP. Check the start command and Node.js version settings without executing uploaded code. These settings cannot prove that the app will run.
 
 ## Run locally
 
@@ -13,11 +13,17 @@ Open the local address printed by Next.js. Choose a ZIP and press **Upload and c
 
     git archive --format=zip --prefix=demo/ -o /tmp/demo.zip HEAD
 
-Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder. A ZIP containing only a text file should instead ask you to include package.json. Stop the server with Ctrl+C.
+Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder, the command npm start and Node.js 24. A ZIP containing only a text file should instead ask you to include package.json. Stop the server with Ctrl+C.
 
 ## Detection rules
 
-The server checks for package.json at any depth, skipping node_modules, .git, dist, build, .next, coverage and __MACOSX folders for detection only. All entries still go through ZIP validation. A single UTF-8 JSON object with a recognizable project field is a clue, not proof that the app runs. Multiple candidates or workspaces require clarification. The detector reads at most 1 MiB of manifest data and clears its buffer after the check. Responses include the relative folder path for one likely project, never manifest values.
+The server checks for package.json at any depth, skipping node_modules, .git, dist, build, .next, coverage and __MACOSX folders for detection only. All entries still go through ZIP validation. A single UTF-8 JSON object with a recognizable project field is a clue, not proof that the app runs. Multiple candidates or workspaces require clarification. The detector reads at most 1 MiB of manifest data and clears its buffer after the check. Responses include the relative folder path for one likely project, plus selected runtime settings, never raw script bodies.
+
+## Start and version checks
+
+A start script yields a standard launcher based on the declared package manager or a sibling lockfile. The default is npm. The analyzer never returns the script body. Development commands may not work for hosting. A sibling server.js without an explicit start script is only a clue.
+
+The detector compares engines.node and volta.node in package.json with numeric .nvmrc and .node-version settings in the same folder. It flags conflicts rather than choosing a winner. Missing settings, unsupported aliases and unreadable version files can give an unknown result. Version hints are capped at 256 bytes per file. No uploaded scripts are executed or dependencies installed.
 
 ## Verify
 
