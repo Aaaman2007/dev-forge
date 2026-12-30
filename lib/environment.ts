@@ -3,7 +3,7 @@ import { isExample, tokens, type Sources } from "./sources";
 
 type Evidence = "guard" | "fallback" | "reference" | "example" | "prisma";
 export type EnvironmentReport = {
-  items: { name: string; publicHint: boolean; status: "Likely required" | "Likely optional" | "Check";
+  items: { name: string; documented: boolean; publicHint: boolean; status: "Likely required" | "Likely optional" | "Check";
     reason: string; next: string }[];
   partial: boolean;
 };
@@ -140,7 +140,7 @@ export function environmentReport(sources: Sources): EnvironmentReport {
       : required ? "Add its value privately in your hosting service’s settings."
       : optional ? "Check whether the default works for your live app."
       : "Check your app’s setup instructions before adding a value.";
-    items.push({name, publicHint, status, reason, next});
+    items.push({name, documented: seen.has("example"), publicHint, status, reason, next});
   }
   return {items: items.sort((a, b) => a.name.localeCompare(b.name)), partial};
 }

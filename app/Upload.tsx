@@ -5,7 +5,8 @@ import type { ProjectResult } from "../lib/project";
 import { uploadLimit } from "../lib/limits";
 import { messages, type Language } from "../lib/messages";
 import { problems, type Problem } from "../lib/problems";
-import { checklist } from "../lib/checklist";
+import { issueLabels } from "../lib/issue-copy";
+import { reviewSteps } from "../lib/checklist";
 
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
@@ -48,11 +49,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
 
   if (project) {
-    const steps = checklist(project, lang);
+    const steps = reviewSteps(project, lang);
+    const flagged = project.issues?.length ?? 0;
     return (
       <section className="w-full max-w-2xl pt-4 text-left">
         <h1 tabIndex={-1} ref={heading} className="text-3xl font-bold leading-snug outline-none sm:text-4xl">{t("ready")}</h1>
         <p className="mt-2 text-slate-600">{t("notice")}</p>
+        <div className={`mt-4 rounded-xl border p-4 text-sm ${flagged
+          ? "border-amber-200 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
+          {flagged ? <>
+            <h2 className="font-bold">{issueLabels.summary[lang]} · {flagged}</h2>
+            <p className="mt-1">{issueLabels.note[lang]}</p>
+          </> : issueLabels.clear[lang]}
+        </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <span role="status">{done.size} / {steps.length} {t("count")}</span>
           <button className="cursor-pointer py-2 text-blue-700 hover:underline" onClick={() => {
@@ -64,7 +73,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         <ol className="mt-5 space-y-3">
           {steps.map((step, i) => (
             <li key={i}>
-              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-4 shadow-sm sm:p-5 ${done.has(i) ? "border-emerald-300" : "border-slate-200"}`}>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-4 shadow-sm sm:p-5 ${done.has(i) ? "border-emerald-300"
+                : step.priority === "fix" ? "border-red-300" : step.priority ? "border-amber-300" : "border-slate-200"}`}>
                 <input type="checkbox" checked={done.has(i)} className="mt-1 size-5 shrink-0 accent-emerald-700"
                   onChange={() => setDone(prev => {
                     const next = new Set(prev);
@@ -74,7 +84,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <strong>{step.title}</strong>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${step.status === t("Detected")
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${step.priority === "fix" ? "bg-red-50 text-red-800" : step.status === t("Detected")
                       ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{step.status}</span>
                   </span>
                   {step.value && <bdi className="mt-1 block font-mono font-semibold text-blue-700">{step.value}</bdi>}

@@ -1,3 +1,4 @@
+import { detectIssues, type Issue } from "./issues";
 import { sensitiveLabel } from "./privacy";
 import { SourceCollector } from "./sources";
 import { environmentReport, type EnvironmentReport } from "./environment";
@@ -14,6 +15,7 @@ export type ProjectResult = {
   root?: string;
   runtime?: Runtime;
   databases?: Finding[];
+  issues?: Issue[];
   environment?: EnvironmentReport;
 };
 
@@ -21,12 +23,14 @@ export type ProjectResult = {
 export class ProjectDetector {
   private sources = new SourceCollector();
   private runtime = new RuntimeDetector();
+  private files = new Set<string>();
   private count = 0;
   private root = "";
   private manifest?: Buffer;
   private offset = 0;
 
   begin(path: string, size: number) {
+    this.files.add(path);
     const parts = path.split("/");
     const name = parts.pop()!;
     if (parts.some(p => ignored.has(p.toLowerCase()))) return;
@@ -83,17 +87,22 @@ export class ProjectDetector {
       next: "Check that the ZIP includes the original package.json from your working app.",
     };
     const sources = this.sources.select(this.root);
+    const runtime = this.runtime.result(this.root, fields);
+    const environment = environmentReport(sources);
+    const prefix = this.root === "." ? "" : this.root + "/";
+    const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
     return {
       status: "found", title: "We found a likely Node.js project",
       root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
-      environment: environmentReport(sources),
-      runtime: this.runtime.result(this.root, fields),
+      environment, runtime,
+      issues: detectIssues(fields, files, sources, runtime, environment),
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }
 
   clear() {
+    this.files.clear();
     this.sources.clear();
     this.runtime.clear();
     this.manifest?.fill(0);

@@ -1,4 +1,22 @@
-# Launchpad · v1.0.0
+# Launchpad · Deployment issue checks (Phase 9)
+
+## Try the issue detector
+
+Use Node.js 24. Run these commands in the project directory.
+
+    npm ci
+    npm run demo:issues
+    npm run dev
+
+Open the address printed by Next.js and try these two files in the project directory.
+
+- **demo-issues.zip** shows five items to check first. The Node.js settings disagree, the start script is missing, the port is fixed, the server listens only on localhost and the example settings omit SESSION_SECRET.
+- **demo-reviewed.zip** is an independently prepared comparison sample. None of those five warnings should appear. It still needs a private SESSION_SECRET when actually run.
+
+The check runs automatically after ZIP validation. “Fix first” identifies conflicts or unsuitable numeric ports. “Review” flags possible issues such as a development command, a missing entry file, a missing build for Next.js or generated output, a literal --config reference, a local-only listener, or an undocumented required setting. Public-looking secret names also get a warning. Checking a box does not dismiss a finding or change code.
+
+These are static patterns, not a guarantee. Custom scripts, computed paths, indirect port assignments, external build steps and hosting settings can change the outcome. An example file documents a name without proving that its value is configured. This branch does not run uploaded projects, call an AI service, make fixes or deploy apps.
+
 
 [Render setup and release checks](DEPLOY.md) · [Service configuration](render.yaml)
 

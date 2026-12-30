@@ -1,7 +1,8 @@
+import { issueLabels, issueText } from "./issue-copy";
 import type { ProjectResult } from "./project";
 import { messages, type Language } from "./messages";
 
-export type Step = { title: string; status: string; next: string; value?: string; detail?: string };
+export type Step = { priority?: "fix" | "review"; title: string; status: string; next: string; value?: string; detail?: string };
 
 export function checklist(project: ProjectResult, lang: Language): Step[] {
   const t = (key: keyof typeof messages) => messages[key][lang];
@@ -31,4 +32,30 @@ export function checklist(project: ProjectResult, lang: Language): Step[] {
     title: t("env"), status: t("Unknown"), next: t(env?.partial ? "partial" : "noEnv"),
   });
   return rows;
+}
+
+// Replace affected checklist items instead of showing contradictory advice.
+// Sorting depends on codes only, so changing languages preserves every tick.
+export function reviewSteps(project: ProjectResult, lang: Language): Step[] {
+  const normal = checklist(project, lang);
+  if (!normal.length || !project.issues?.length) return normal;
+  const affected = new Set<Step>();
+  const priority: Step[] = [];
+  for (const issue of project.issues) {
+    const [title, action] = issueText[issue.code];
+    if (issue.name) {
+      const row = normal.find(step => step.title === messages.env[lang] && step.value === issue.name);
+      if (row) affected.add(row);
+    }
+    if (["startMissing","startConflict","devStart","entryMissing"].includes(issue.code))
+      affected.add(normal[1]);
+    if (issue.code === "nodeConflict") affected.add(normal[2]);
+    priority.push({
+      title: title[lang], next: action[lang], value: issue.name,
+      status: issueLabels[issue.priority][lang], priority: issue.priority,
+      detail: issue.code === "nodeConflict" ? project.runtime?.node.details : undefined,
+    });
+  }
+  priority.sort((a,b) => Number(a.priority === "review") - Number(b.priority === "review"));
+  return [...priority, ...normal.filter(row => !affected.has(row))];
 }

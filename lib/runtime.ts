@@ -22,6 +22,10 @@ const locks = new Map([
 ]);
 const pins = [".nvmrc", ".node-version"];
 
+export function developmentStart(start: string) {
+  return /(?:^|\s)(?:next dev|vite|nodemon|react-scripts start|(?:npm run|yarn|pnpm) dev)(?:\s|$)/.test(start.trim());
+}
+
 function startCommand(fields: Fields, files: Set<string>): Finding {
   const scripts = object(fields.scripts);
   const start = scripts.start;
@@ -42,7 +46,7 @@ function startCommand(fields: Fields, files: Set<string>): Finding {
   };
   const [tool = "npm"] = tools;
   if (typeof start === "string" && start.trim()) {
-    if (/(?:^|\s)(?:next dev|vite|nodemon|react-scripts start|(?:npm run|yarn|pnpm) dev)(?:\s|$)/.test(start.trim())) {
+    if (developmentStart(start)) {
       return {
         status: "Unknown", reason: "The start instruction looks like it’s for development.",
         next: "Check your app’s instructions for a command meant for the live site.",

@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "demo:database": "node scripts/database-demo.mjs",
-    "demo:environment": "node scripts/environment-demo.mjs"
+    "demo:environment": "node scripts/environment-demo.mjs",
+    "demo:issues": "node scripts/issues-demo.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",
