@@ -167,6 +167,10 @@ export class RuntimeDetector {
     };
   }
 
+  pin(prefix: string) {
+    return this.files.get(prefix + ".nvmrc")?.toString("utf8").trim();
+  }
+
   result(root: string, fields: Fields): Runtime {
     const prefix = root === "." ? "" : root + "/";
     const local = new Map<string, Buffer | null>();

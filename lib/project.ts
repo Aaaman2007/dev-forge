@@ -1,3 +1,5 @@
+import { prepareFixes, type Approval } from "./repairs";
+import type { Fix } from "./fix-types";
 import { detectIssues, type Issue } from "./issues";
 import { sensitiveLabel } from "./privacy";
 import { SourceCollector } from "./sources";
@@ -16,6 +18,7 @@ export type ProjectResult = {
   runtime?: Runtime;
   databases?: Finding[];
   issues?: Issue[];
+  fixes?: Fix[];
   environment?: EnvironmentReport;
 };
 
@@ -47,7 +50,7 @@ export class ProjectDetector {
     };
   }
 
-  result(): ProjectResult {
+  result(approval?: Approval): ProjectResult {
     if (!this.count) return {
       status: "missing", title: "We couldn’t find package.json",
       next: "Find the folder containing package.json on your laptop and zip that folder.",
@@ -91,12 +94,15 @@ export class ProjectDetector {
     const environment = environmentReport(sources);
     const prefix = this.root === "." ? "" : this.root + "/";
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
+    const issues = detectIssues(fields, files, sources, runtime, environment);
+    const fixes = prepareFixes({prefix, fields, files, issues, sources, manifest: this.manifest,
+      pin: this.runtime.pin(prefix)}, approval);
     return {
       status: "found", title: "We found a likely Node.js project",
       root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
       environment, runtime,
-      issues: detectIssues(fields, files, sources, runtime, environment),
+      issues, fixes,
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }

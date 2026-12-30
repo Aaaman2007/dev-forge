@@ -1,4 +1,32 @@
-# Launchpad · Deployment issue checks (Phase 9)
+# Launchpad · Review and download fixes (Phase 10)
+
+## Quick test
+
+Use Node.js 24. From the project directory run:
+
+    npm ci
+    npm run demo:issues
+    npm run dev
+
+Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
+
+The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+
+## Optional AI plan
+
+Local fixes work without a key. To test AI suggestions privately, create **.env.local** at the project root, set **LAUNCHPAD_AI=1** and set **OPENAI_API_KEY** to your own server-side API key. Keep this file out of Git and ZIPs. Restart Next.js on your laptop with `npm run dev -- --hostname 127.0.0.1`. Never put your key in the browser or in a NEXT_PUBLIC_ variable.
+
+After upload, open **Review suggested fixes** and choose **Ask AI for a fix plan**. This optional action may incur API charges. The server sends a sorted subset of six fixed labels (start, build, port, host, version, example) to OpenAI using gpt-4.1-mini. The model ranks a subset of those choices. It receives no project files, code, paths, command bodies, environment names or setting values. It cannot run code or invent edits. Choose **Select AI suggestions for review** to replace the selection with the suggested edits. You can change that selection before approval. AI failure leaves manual selection available.
+
+Keep AI off for public hosting until you have authentication and per-user spending controls. The endpoint only has a shared process limit of five requests per minute. This branch has no login system.
+
+## Edit scope and privacy
+
+The supported changes are a missing start script for one recognizable entry file, a missing Next.js build script, a simple numeric .nvmrc conflict, a direct app.listen or server.listen port or local address in a supported JavaScript entry file, and a new .env.example containing blank names. Ambiguous or unsupported issues remain manual. No actual secret value is generated or configured.
+
+The browser retains a reference to your selected local file until you start another check or leave. The server keeps no project session. Approval sends the original ZIP again, checks its digest, validates the archive again and regenerates the permitted edits. The server rejects stale or unsupported choices. The copy is repacked in memory and scanned before download. Unchanged file contents, including any secrets you included, remain in the copy. ZIP metadata and timestamps can change. The original checklist stays on screen until you upload another ZIP.
+
+# Deployment issue checks (Phase 9)
 
 ## Try the issue detector
 

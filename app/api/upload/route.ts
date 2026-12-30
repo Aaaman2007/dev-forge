@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { validIds } from "../../../lib/fix-types";
+import { makeCopy } from "../../../lib/copy";
 import { uploadBudget } from "../../../lib/admission";
 import { problems, type Problem } from "../../../lib/problems";
 import type { ProjectResult } from "../../../lib/project";
@@ -37,6 +40,7 @@ export async function POST(request: Request) {
   const stop = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", stop, { once: true });
   let bytes: Buffer | undefined;
+  const edits = new Map<string, Buffer>();
   try {
     // Enforce the cap even for chunked requests with no Content-Length.
     const capacity = length === null ? uploadLimit : Number(length);
@@ -53,9 +57,28 @@ export async function POST(request: Request) {
     }
     signal.throwIfAborted();
     if (length !== null && used !== capacity) throw new Error();
-    const { files: count, project } = await validateZip(bytes.subarray(0, used), signal);
+    const input = bytes.subarray(0, used);
+    const digest = createHash("sha256").update(input).digest("hex");
+    const approved = request.headers.get("x-launchpad-approve");
+    if (approved !== null) {
+      const ids = approved.split(",");
+      if (!validIds(ids) || request.headers.get("x-launchpad-source") !== digest)
+        return fail(409, "changed");
+      const {project} = await validateZip(input, signal, {selected:new Set(ids), edits});
+      if (!edits.size || ids.some(id => !project.fixes?.some(fix => fix.id === id)))
+        return fail(409, "changed");
+      const copy = await makeCopy(input, edits, signal);
+      return new Response(copy.bytes, {headers:{
+        "Content-Type":"application/zip", "Content-Disposition":'attachment; filename="launchpad-copy.zip"',
+        "Cache-Control":"no-store", "X-Launchpad-Remaining": String(copy.remaining),
+      }});
+    }
+    const { files: count, project } = await validateZip(input, signal);
     signal.throwIfAborted();
-    return reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
+    const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
+    response.headers.set("X-Launchpad-Source", digest);
+    response.headers.set("X-Launchpad-AI", process.env.LAUNCHPAD_AI === "1" && process.env.OPENAI_API_KEY ? "on" : "off");
+    return response;
   } catch (error) {
     if (signal.aborted) return fail(408, "timeout");
     if (error instanceof UploadError) return fail(error.status, error.code);
@@ -63,6 +86,7 @@ export async function POST(request: Request) {
   } finally {
     signal.removeEventListener("abort", stop);
     stop();
+    for (const edit of edits.values()) edit.fill(0);
     bytes?.fill(0);
     active--;
   }

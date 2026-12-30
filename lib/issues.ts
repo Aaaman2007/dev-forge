@@ -60,9 +60,12 @@ function portIssues(sources: Sources, flag: (code: IssueCode) => void) {
       } else {
         portAt(i+2, ")");
         // Host can follow an expression such as process.env.PORT || 3000.
+        let depth = 0;
         for (let j = i+2; j < Math.min(i+32, parts.length); j++) {
-          if (parts[j] === ")" || parts[j] === ";") break;
-          if (parts[j] === ",") { checkHost(parts[j+1]); break; }
+          if (parts[j] === ";" || (parts[j] === ")" && !depth)) break;
+          if (parts[j] === "(") depth++;
+          if (parts[j] === ")") depth--;
+          if (!depth && parts[j] === ",") { checkHost(parts[j+1]); break; }
         }
       }
     }

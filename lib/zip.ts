@@ -1,3 +1,4 @@
+import type { Approval } from "./repairs";
 import { problems, type Problem } from "./problems";
 import { ProjectDetector } from "./project";
 import { crc32 } from "node:zlib";
@@ -19,7 +20,7 @@ function checkName(name: string) {
 }
 
 // No extraction, code execution, nested archive processing or content logging.
-export async function validateZip(bytes: Buffer, signal: AbortSignal) {
+export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?: Approval) {
   if (bytes.length < 4 || bytes.readUInt32LE(0) !== 0x04034b50) throw new Error();
   const zip = await fromBufferPromise(bytes, {
     lazyEntries: true, strictFileNames: true, validateEntrySizes: true,
@@ -83,7 +84,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
     }
     if (!files) throw new UploadError("empty");
     signal.throwIfAborted();
-    return { files, project: project.result() };
+    return { files, project: project.result(approval) };
   } finally {
     project.clear();
     zip.close();

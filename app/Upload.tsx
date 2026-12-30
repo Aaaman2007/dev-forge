@@ -1,5 +1,6 @@
 "use client";
 
+import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
 import type { ProjectResult } from "../lib/project";
 import { uploadLimit } from "../lib/limits";
@@ -11,6 +12,7 @@ import { reviewSteps } from "../lib/checklist";
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
   const [file, setFile] = useState<File>();
+  const [original,setOriginal] = useState<{file:File; source:string; ai:boolean}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
   const [project, setProject] = useState<ProjectResult>();
@@ -37,6 +39,10 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       if (!response.ok || !result.project) setError(result.code ?? "broken");
       else if (result.project.status !== "found") setError(result.project.status);
       else {
+        const source = response.headers.get("x-launchpad-source");
+        if (source && result.project.issues?.length) {
+          setOriginal({file, source, ai:response.headers.get("x-launchpad-ai") === "on"});
+        }
         setProject(result.project);
         onReview(true);
       }
@@ -62,10 +68,11 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             <p className="mt-1">{issueLabels.note[lang]}</p>
           </> : issueLabels.clear[lang]}
         </div>
+        {original && <FixReview lang={lang} fixes={project.fixes ?? []} {...original} />}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <span role="status">{done.size} / {steps.length} {t("count")}</span>
           <button className="cursor-pointer py-2 text-blue-700 hover:underline" onClick={() => {
-            setDone(new Set()); setProject(undefined); onReview(false);
+            setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
           }}>{t("again")}</button>
         </div>
         <progress aria-label={t("count")} value={done.size} max={steps.length} className="block h-2 w-full overflow-hidden rounded-full accent-blue-600" />

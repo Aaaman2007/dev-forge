@@ -18,6 +18,7 @@ export const problems = {
   busy: ["We’re busy. Try again in a moment.", "अभी जाँच नहीं हो पा रही। थोड़ी देर बाद कोशिश करें।", "Abhi busy hain. Thodi der baad try karo."],
   timeout: ["The upload timed out. Try a smaller ZIP.", "अपलोड में बहुत समय लगा। छोटी ZIP आज़माएँ।", "Upload mein zyada time laga. Chhoti ZIP try karo."],
   broken: ["We couldn’t read this ZIP. Make a fresh ZIP of your project and try again.", "ZIP पढ़ नहीं पाए। प्रोजेक्ट की नई ZIP बनाएँ।", "ZIP padh nahi paaye. Project ki fresh ZIP banao."],
+  changed: ["The ZIP or selection changed. Check the original ZIP again.", "ZIP या चयन बदल गया है। मूल ZIP दोबारा जाँचें।", "ZIP ya selection badal gaya. Original ZIP phir check karo."],
   network: ["Upload failed. Check your connection and try again.", "अपलोड नहीं हुआ। इंटरनेट जाँचकर फिर कोशिश करें।", "Upload nahi hua. Internet check karke phir try karo."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 export type Problem = keyof typeof problems;
