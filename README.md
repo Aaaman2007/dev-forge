@@ -1,4 +1,4 @@
-# Launchpad · Phase 6
+# Launchpad · Phase 7
 
 Find the likely Node.js app folder inside a ZIP. Check the start command, Node.js version settings and database clues, and identify app setting names without executing uploaded code. These settings cannot prove that the app will run.
 
@@ -14,6 +14,12 @@ Open the local address printed by Next.js. Choose a ZIP and press **Upload and c
     git archive --format=zip --prefix=demo/ -o /tmp/demo.zip HEAD
 
 Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder, the command npm start and Node.js 24. A ZIP containing only a text file should instead ask you to include package.json. Stop the server with Ctrl+C.
+
+## Go-live checklist
+
+Run `npm run demo:environment` and upload `demo-environment.zip`. Expect nine steps, including npm start, Node.js 24, PostgreSQL and five settings. Tick a step and switch between English, हिन्दी and Hinglish. The checked steps stay selected without uploading the ZIP again. The names, version settings and start commands stay unchanged.
+
+Each checkbox records your own review in the current tab. Reloading or choosing another ZIP clears progress. A completed checklist does not deploy your app or verify a live link. To check translated recovery instructions, upload a ZIP containing only a text file.
 
 ## Detection rules
 

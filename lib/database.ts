@@ -73,7 +73,7 @@ export function databaseFindings(sources: Sources, fields: Record<string, unknow
     results.push({status: configured ? "Detected" : "Likely", value: engine, reason, next});
   }
   if (!engines.size || partial) results.push({
-    status: "Unknown",
+    status: "Unknown", incomplete: partial,
     reason: partial ? "Some files exceeded the reading limit. The database check is incomplete."
       : "We couldn’t identify a database in the files we checked.",
     next: "Check where your app saves information such as orders or user accounts.",

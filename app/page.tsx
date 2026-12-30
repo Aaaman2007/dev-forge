@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import Upload from "./Upload";
+import { languages, messages, type Language } from "../lib/messages";
 
 function PaperPlane() {
   return (
@@ -19,9 +23,12 @@ function PaperPlane() {
 }
 
 export default function Home() {
+  const [lang, setLang] = useState<Language>(0);
+  const [review, setReview] = useState(false);
+  const t = (key: keyof typeof messages) => messages[key][lang];
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 sm:px-12">
-      <header className="flex items-center justify-between py-7">
+    <div lang={["en", "hi", "hi-Latn"][lang]} className="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 sm:px-12">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-6">
         <span className="flex items-center gap-2 text-xl font-bold tracking-tight">
           <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8">
             <rect width="32" height="32" rx="9" fill="#305ef5"/>
@@ -29,17 +36,23 @@ export default function Home() {
           </svg>
           Launchpad
         </span>
-        <span className="rounded-full border border-blue-200 bg-white/70 px-3 py-1 text-sm text-blue-800">Early preview</span>
+        <div role="group" aria-label={t("language")} className="flex rounded-full border border-blue-100 bg-white p-1 text-sm shadow-sm">
+          {languages.map((label, i) => (
+            <button key={label} lang={["en","hi","hi-Latn"][i]} aria-pressed={lang === i}
+              className={`cursor-pointer rounded-full px-3 py-2 font-medium ${lang === i ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}
+              onClick={() => setLang(i as Language)}>{label}</button>
+          ))}
+        </div>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center pb-16 text-center">
-        <PaperPlane />
-        <h1 className="mt-5 text-[clamp(2.2rem,5vw,4rem)] leading-[1.04] font-bold tracking-[-0.055em]">
-          Get your app ready<br/><span className="text-[#305ef5]">to go live.</span>
-        </h1>
-        <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-          Upload your ZIP to check how your app starts, which Node.js version it needs, and its database and app settings.
-        </p>
-        <Upload />
+        {!review && <>
+          <PaperPlane />
+          <h1 className={`mt-4 text-[clamp(2rem,5vw,4rem)] font-bold ${lang === 1 ? "leading-snug" : "leading-[1.08] tracking-tight"}`}>
+            {t("hero")}<br/><span className="text-blue-600">{t("accent")}</span>
+          </h1>
+          <p className="mt-4 max-w-lg text-lg leading-relaxed text-slate-600">{t("intro")}</p>
+        </>}
+        <Upload lang={lang} onReview={setReview} />
       </main>
     </div>
   );

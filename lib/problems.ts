@@ -1,0 +1,21 @@
+export const problems = {
+  missing: ["We couldn’t find package.json. Zip the folder containing that file.", "package.json नहीं मिला। जिस फ़ोल्डर में यह फ़ाइल है उसकी ZIP बनाएँ।", "package.json nahi mila. Jis folder mein ye file hai uski ZIP banao."],
+  multiple: ["There may be several apps. Zip one app folder with its own package.json.", "कई ऐप हो सकते हैं। एक ऐप के फ़ोल्डर की उसके package.json के साथ ZIP बनाएँ।", "Kai apps ho sakti hain. Ek app ke folder ki uske package.json ke saath ZIP banao."],
+  invalid: ["We couldn’t read package.json. Restore the original file from your working app.", "package.json पढ़ नहीं पाए। अपने चल रहे ऐप की मूल फ़ाइल वापस रखें।", "package.json padh nahi paaye. Working app ki original file wapas rakho."],
+  uncertain: ["We couldn’t identify the app. Check that package.json belongs to your working app.", "ऐप की पहचान नहीं हुई। जाँचें कि package.json आपके चल रहे ऐप की है।", "App pehchaan nahi paaye. Check karo ki package.json tumhari working app ki hai."],
+  oversized: ["Choose a project with a package.json up to 1 MB.", "ऐसा प्रोजेक्ट चुनें जिसकी package.json अधिकतम 1 MB हो।", "Aisa project chuno jiski package.json 1 MB tak ho."],
+  type: ["Choose a file ending in .zip.", ".zip वाली फ़ाइल चुनें।", ".zip wali file chuno."],
+  size: ["Choose a ZIP up to 20 MB.", "अधिकतम 20 MB की ZIP चुनें।", "20 MB tak ki ZIP chuno."],
+  large: ["Keep each file under 10 MB and the unpacked folder under 100 MB.", "हर फ़ाइल 10 MB से छोटी और पूरा फ़ोल्डर 100 MB से छोटा रखें।", "Har file 10 MB se chhoti aur poora folder 100 MB se chhota rakho."],
+  count: ["Too many items. Remove node_modules and build folders, then zip again.", "बहुत सारी फ़ाइलें हैं। node_modules और build फ़ोल्डर हटाकर ZIP बनाएँ।", "Bahut saari files hain. node_modules aur build folders hata kar ZIP banao."],
+  path: ["This ZIP contains an unsafe path. Make a new ZIP from your project folder.", "ZIP में असुरक्षित पाथ है। ऐप के फ़ोल्डर से नई ZIP बनाएँ।", "ZIP mein unsafe path hai. Project folder ki nayi ZIP banao."],
+  duplicate: ["Two items share a name. Rename one and make a new ZIP.", "दो नाम एक जैसे हैं। एक का नाम बदलकर ZIP बनाएँ।", "Do naam same hain. Ek ka naam badal kar ZIP banao."],
+  links: ["Remove links and special files, then make a new ZIP.", "लिंक और विशेष फ़ाइलें हटाकर ZIP बनाएँ।", "Links aur special files hata kar ZIP banao."],
+  password: ["Choose a ZIP without a password.", "बिना पासवर्ड वाली ZIP चुनें।", "Bina password wali ZIP chuno."],
+  empty: ["Choose a ZIP containing your project files.", "अपने प्रोजेक्ट की फ़ाइलों वाली ZIP चुनें।", "Project files wali ZIP chuno."],
+  busy: ["We’re busy. Try again in a moment.", "अभी जाँच नहीं हो पा रही। थोड़ी देर बाद कोशिश करें।", "Abhi busy hain. Thodi der baad try karo."],
+  timeout: ["The upload timed out. Try a smaller ZIP.", "अपलोड में बहुत समय लगा। छोटी ZIP आज़माएँ।", "Upload mein zyada time laga. Chhoti ZIP try karo."],
+  broken: ["We couldn’t read this ZIP. Make a fresh ZIP of your project and try again.", "ZIP पढ़ नहीं पाए। प्रोजेक्ट की नई ZIP बनाएँ।", "ZIP padh nahi paaye. Project ki fresh ZIP banao."],
+  network: ["Upload failed. Check your connection and try again.", "अपलोड नहीं हुआ। इंटरनेट जाँचकर फिर कोशिश करें।", "Upload nahi hua. Internet check karke phir try karo."],
+} as const satisfies Record<string, readonly [string, string, string]>;
+export type Problem = keyof typeof problems;

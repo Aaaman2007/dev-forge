@@ -1,3 +1,4 @@
+import { problems, type Problem } from "../../../lib/problems";
 import type { ProjectResult } from "../../../lib/project";
 import { uploadLimit } from "../../../lib/limits";
 import { UploadError, validateZip } from "../../../lib/zip";
@@ -5,17 +6,20 @@ import { UploadError, validateZip } from "../../../lib/zip";
 export const runtime = "nodejs";
 let active = 0;
 
-function reply(status: number, message: string, project?: ProjectResult) {
-  return Response.json({ message, project }, { status, headers: { "Cache-Control": "no-store" } });
+function reply(status: number, message: string, project?: ProjectResult, code?: Problem) {
+  return Response.json({ message, project, code }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function fail(status: number, code: Problem) {
+  return reply(status, problems[code][0], undefined, code);
 }
 
 export async function POST(request: Request) {
   if (request.headers.get("content-type") !== "application/zip" || !request.body)
-    return reply(415, "Choose a ZIP file.");
+    return fail(415, "type");
   const length = request.headers.get("content-length");
-  const tooBig = "Choose a ZIP up to 20 MB.";
-  if (length && Number(length) > uploadLimit) return reply(413, tooBig);
-  if (active >= 2) return reply(503, "We’re busy. Try again in a moment.");
+  if (length && Number(length) > uploadLimit) return fail(413, "size");
+  if (active >= 2) return fail(503, "busy");
 
   active++;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
@@ -33,7 +37,7 @@ export async function POST(request: Request) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
       if (done) break;
-      if (used + value.length > capacity) throw new UploadError(tooBig, 413);
+      if (used + value.length > capacity) throw new UploadError("size", 413);
       bytes.set(value, used);
       used += value.length;
     }
@@ -42,9 +46,9 @@ export async function POST(request: Request) {
     const { files: count, project } = await validateZip(bytes.subarray(0, used), signal);
     return reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
   } catch (error) {
-    if (signal.aborted) return reply(408, "The upload timed out. Try a smaller ZIP.");
-    if (error instanceof UploadError) return reply(error.status, error.message);
-    return reply(400, "We couldn’t read this ZIP. Make a fresh ZIP of your project and try again.");
+    if (signal.aborted) return fail(408, "timeout");
+    if (error instanceof UploadError) return fail(error.status, error.code);
+    return fail(400, "broken");
   } finally {
     signal.removeEventListener("abort", stop);
     stop();

@@ -3,6 +3,8 @@ import { minVersion, Range } from "semver";
 export type Finding = {
   status: "Detected" | "Likely" | "Unknown" | "Conflicting";
   value?: string;
+  details?: string;
+  incomplete?: boolean;
   reason: string;
   next: string;
 };
@@ -126,13 +128,13 @@ function version(fields: Fields, hints: Map<string, Buffer | null>): Finding {
   }
   const details = constraints.map(c => c.source + " (" + c.text + ")").join(", ");
   if (!alternatives.some(group => minVersion(group))) return {
-    status: "Conflicting", reason: "These version settings disagree: " + details + ".",
+    status: "Conflicting", details, reason: "These version settings disagree: " + details + ".",
     next: "Check node -v on your laptop and update the settings to agree before going live.",
   };
   const selected = constraints.filter(c => c.source !== "package.json")
     .sort((a, b) => b.text.split(".").length - a.text.split(".").length)[0] ?? constraints[0];
   return {
-    status: "Detected", value: selected.text,
+    status: "Detected", value: selected.text, details,
     reason: versionMeaning(selected.text) + " Found in " + details + ".",
     next: "Choose a Node.js version that matches all these settings on your hosting service.",
   };

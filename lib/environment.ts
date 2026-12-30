@@ -2,7 +2,7 @@ import { isExample, tokens, type Sources } from "./sources";
 
 type Evidence = "guard" | "fallback" | "reference" | "example" | "prisma";
 export type EnvironmentReport = {
-  items: { name: string; status: "Likely required" | "Likely optional" | "Check";
+  items: { name: string; publicHint: boolean; status: "Likely required" | "Likely optional" | "Check";
     reason: string; next: string }[];
   partial: boolean;
 };
@@ -133,12 +133,13 @@ export function environmentReport(sources: Sources): EnvironmentReport {
       : optional ? "The code appears to provide a default."
       : seen.has("reference") ? "Your code reads this setting. We can’t tell whether it’s required."
       : "An example file lists this setting. We can’t confirm that the app uses it.";
-    const next = /^(NEXT_PUBLIC_|VITE_|REACT_APP_|PUBLIC_)/.test(name)
+    const publicHint = /^(NEXT_PUBLIC_|VITE_|REACT_APP_|PUBLIC_)/.test(name);
+    const next = publicHint
       ? "This may be visible to visitors. Use only a value you can share publicly."
       : required ? "Add its value privately in your hosting service’s settings."
       : optional ? "Check whether the default works for your live app."
       : "Check your app’s setup instructions before adding a value.";
-    items.push({name, status, reason, next});
+    items.push({name, publicHint, status, reason, next});
   }
   return {items: items.sort((a, b) => a.name.localeCompare(b.name)), partial};
 }
