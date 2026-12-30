@@ -1,5 +1,6 @@
 "use client";
 
+import { rankFixes } from "../lib/rank";
 import { archiveRequest } from "../lib/repository";
 import { useState } from "react";
 import type { Fix, FixId } from "../lib/fix-types";
@@ -57,10 +58,7 @@ export default function FixReview({lang, file, source, fixes, ai}: Props) {
     setBusy("ai");
     setOffline(false);
     try {
-      const r = await fetch("/api/recommend", {method:"POST",
-        headers:{"x-launchpad-options":fixes.map(f => f.id).join(",")}});
-      if (!r.ok) throw new Error();
-      setRanks((await r.json()).recommended);
+      setRanks(await rankFixes(fixes));
     } catch { setOffline(true); }
     finally { setBusy(undefined); }
   }

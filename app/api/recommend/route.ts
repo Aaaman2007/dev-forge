@@ -11,7 +11,7 @@ const reply = (status: number, recommended: string[] = []) =>
 export async function POST(request: Request) {
   const key = process.env.OPENAI_API_KEY;
   if (process.env.LAUNCHPAD_AI !== "1" || !key) return reply(503);
-  if (request.body || request.headers.get("sec-fetch-site") === "cross-site") return reply(400);
+  if ((request.body && request.headers.get("content-length") !== "0") || request.headers.get("sec-fetch-site") === "cross-site") return reply(400);
   const ids = request.headers.get("x-launchpad-options")?.split(",");
   if (!validIds(ids)) return reply(400);
   ids.sort(); // The ordering of user-supplied labels is irrelevant.

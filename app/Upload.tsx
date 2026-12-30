@@ -1,6 +1,7 @@
 "use client";
 
 import { archiveRequest, repositoryId } from "../lib/repository";
+import ProjectChat from "./ProjectChat";
 import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
 import type { ProjectResult } from "../lib/project";
@@ -72,6 +73,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             <p className="mt-1">{issueLabels.note[lang]}</p>
           </> : issueLabels.clear[lang]}
         </div>
+        <ProjectChat project={project} lang={lang} done={done} count={steps.length} ai={!!original?.ai} />
         {original && <FixReview lang={lang} fixes={project.fixes ?? []} {...original} />}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <span role="status">{done.size} / {steps.length} {t("count")}</span>

@@ -1,4 +1,4 @@
-# Launchpad · Check public GitHub projects (Phase 11)
+# Launchpad · Project chat (Phase 12)
 
 ## Quick test
 
@@ -11,6 +11,14 @@ Use Node.js 24. From the project directory run:
 Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
 
 The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+
+## Try project chat
+
+After checking a ZIP or a public GitHub project, look for **Project chat** above the fixes. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate the conversation. **Clear chat**, checking another project or refreshing the page clears the conversation.
+
+The chat uses local topic matching and the original scan. It recognizes common questions about startup, Node.js, port, host, build, settings, database, fixes, cost and publishing. It can misunderstand a question. The question bubble shows the recognized topic so you can check. It keeps up to 12 turns in the tab. Never enter secrets. Free text is neither stored in the transcript nor sent to a model. The chat cannot run, edit or publish an app. Use the separate review and approval controls for changes.
+
+When optional AI is enabled and fixes are available, **Ask AI to prioritize fixes** sends only supported fix categories for ranking. The chat explains those choices locally. This is the only AI action in chat. An unavailable service does not prevent local questions.
 
 ## Check a public GitHub project
 
