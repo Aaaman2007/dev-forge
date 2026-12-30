@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import type { ProjectResult } from "../lib/project";
 import { uploadLimit } from "../lib/limits";
 
 export default function Upload() {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [project, setProject] = useState<ProjectResult>();
 
   function choose(next?: File) {
-    setSuccess(false);
+    setProject(undefined);
     const error = !next ? "" : !/\.zip$/i.test(next.name) ? "Choose a file ending in .zip."
       : next.size > uploadLimit ? "Choose a ZIP up to 20 MB." : "";
     setFile(error ? undefined : next);
@@ -26,10 +27,10 @@ export default function Upload() {
         method: "POST", body: file, headers: { "Content-Type": "application/zip" },
       });
       const result = await response.json();
-      setSuccess(response.ok);
+      setProject(response.ok ? result.project : undefined);
       setMessage(result.message);
     } catch {
-      setSuccess(false);
+      setProject(undefined);
       setMessage("We couldn’t finish the upload. Check your connection and try again.");
     } finally {
       setFile(undefined);
@@ -54,7 +55,16 @@ export default function Upload() {
         className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600">
         {busy ? "Checking your ZIP…" : "Upload and check ZIP"}
       </button>
-      <p role="status" className={`text-sm empty:hidden mt-4 ${success ? "text-emerald-800" : "text-red-800"}`}>{message}</p>
+      <div role="status" className="mt-4 text-left text-sm empty:hidden">
+        {project ? (
+          <div className={`rounded-xl p-4 ${project.status === "found" ? "bg-emerald-50 text-emerald-950" : "bg-amber-50 text-amber-950"}`}>
+            <p className="text-base font-semibold">{project.title}</p>
+            {project.root && <p className="mt-2 break-all">App folder · <bdi>{project.root === "." ? "Top level of your ZIP" : project.root}</bdi></p>}
+            <p className="mt-2">{project.next}</p>
+            <p className="mt-3 text-xs">{message}</p>
+          </div>
+        ) : message && <p className="text-red-800">{message}</p>}
+      </div>
     </section>
   );
 }

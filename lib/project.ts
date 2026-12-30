@@ -1,0 +1,80 @@
+import { MiB } from "./limits";
+
+const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
+
+export type ProjectResult = {
+  status: "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
+  title: string;
+  next: string;
+  root?: string;
+};
+
+// Keep at most one candidate. A second manifest makes the root ambiguous.
+export class ProjectDetector {
+  private count = 0;
+  private root = "";
+  private manifest?: Buffer;
+  private offset = 0;
+
+  begin(path: string, size: number) {
+    const parts = path.split("/");
+    if (parts.pop() !== "package.json" || parts.some(p => ignored.has(p.toLowerCase()))) return;
+    if (++this.count > 1 || size > MiB) return;
+    this.root = parts.join("/") || ".";
+    const data = this.manifest = Buffer.alloc(size);
+    return (chunk: Buffer) => {
+      data.set(chunk, this.offset);
+      this.offset += chunk.length;
+    };
+  }
+
+  result(): ProjectResult {
+    if (!this.count) return {
+      status: "missing", title: "We couldn’t find package.json",
+      next: "Find the folder containing package.json on your laptop and zip that folder.",
+    };
+    if (this.count > 1) return {
+      status: "multiple", title: "We found several possible app folders",
+      next: "Zip just the app you want to put online, including its own package.json.",
+    };
+    if (!this.manifest) return {
+      status: "oversized", title: "The package.json file is too large to check",
+      next: "Check that you chose the right project. We can read package.json files up to 1 MB.",
+    };
+    let data: unknown;
+    try {
+      data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(this.manifest));
+    } catch {
+      data = null;
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {
+      status: "invalid", title: "We couldn’t read package.json",
+      next: "Restore the original package.json from your working app and make a fresh ZIP.",
+    };
+    if (Object.hasOwn(data, "workspaces")) return {
+      status: "multiple", title: "This folder may contain several apps",
+      next: "Choose one app folder with its own package.json and zip it separately.",
+    };
+    const fields = data as Record<string, unknown>;
+    const hasProjectField = ["scripts", "dependencies", "devDependencies", "engines"].some(key => {
+      const value = fields[key];
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }) || ["name", "main", "type"].some(key => {
+      const value = fields[key];
+      return typeof value === "string" && value.trim().length > 0;
+    });
+    if (!hasProjectField) return {
+      status: "uncertain", title: "We found package.json but can’t identify the app",
+      next: "Check that the ZIP includes the original package.json from your working app.",
+    };
+    return {
+      status: "found", title: "We found a likely Node.js project",
+      root: this.root,
+      next: "Check that this is the folder you use to run your app on your laptop.",
+    };
+  }
+
+  clear() {
+    this.manifest?.fill(0);
+  }
+}

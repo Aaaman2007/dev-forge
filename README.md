@@ -1,6 +1,6 @@
-# Launchpad · Phase 2
+# Launchpad · Phase 3
 
-Check whether a Node.js project ZIP can be read. The app reports a file count or an error. Project detection, checklists and deployment are still upcoming.
+Find the likely Node.js app folder inside a ZIP. This version checks project structure only. It does not decide how to start the app or whether it can go live.
 
 ## Run locally
 
@@ -9,7 +9,15 @@ Use Node.js 24 and npm. From the repository root run:
     npm ci
     npm run dev
 
-Open http://localhost:3000. Create a small ZIP containing a text file, select it and press **Upload and check ZIP**. Expect “We could read 1 file.” Try renaming a plain text file to .zip and confirm it is rejected. Stop the server with Ctrl+C.
+Open the local address printed by Next.js. Choose a ZIP and press **Upload and check ZIP**. To test with this repository, run the following in a second terminal in the project directory.
+
+    git archive --format=zip --prefix=demo/ -o /tmp/demo.zip HEAD
+
+Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder. A ZIP containing only a text file should instead ask you to include package.json. Stop the server with Ctrl+C.
+
+## Detection rules
+
+The server checks for package.json at any depth, skipping node_modules, .git, dist, build, .next, coverage and __MACOSX folders for detection only. All entries still go through ZIP validation. A single UTF-8 JSON object with a recognizable project field is a clue, not proof that the app runs. Multiple candidates or workspaces require clarification. The detector reads at most 1 MiB of manifest data and clears its buffer after the check. Responses include the relative folder path for one likely project, never manifest values.
 
 ## Verify
 

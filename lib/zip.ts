@@ -1,3 +1,4 @@
+import { ProjectDetector } from "./project";
 import { crc32 } from "node:zlib";
 import { fromBufferPromise } from "yauzl";
 import { MiB } from "./limits";
@@ -20,6 +21,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
   const zip = await fromBufferPromise(bytes, {
     lazyEntries: true, strictFileNames: true, validateEntrySizes: true,
   });
+  const project = new ProjectDetector();
   const names = new Set<string>();
   let files = 0, total = 0, actual = 0;
   try {
@@ -47,6 +49,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
           header.compressionMethod !== entry.compressionMethod ||
           header.generalPurposeBitFlag !== entry.generalPurposeBitFlag ||
           (directory && entry.uncompressedSize)) throw new Error();
+      const collect = directory ? undefined : project.begin(entry.fileName, entry.uncompressedSize);
       const stream = await zip.openReadStreamPromise(entry);
       let size = 0, checksum = 0;
       for await (const chunk of stream) {
@@ -54,14 +57,16 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal) {
         size += chunk.length;
         actual += chunk.length;
         if (size > entry.uncompressedSize || actual > 100 * MiB) throw new Error();
+        collect?.(chunk);
         checksum = crc32(chunk, checksum);
       }
       if (size !== entry.uncompressedSize || checksum !== entry.crc32) throw new Error();
       if (!directory) files++;
     }
     if (!files) throw new UploadError("Choose a ZIP containing your project files.");
-    return files;
+    return { files, project: project.result() };
   } finally {
+    project.clear();
     zip.close();
   }
 }

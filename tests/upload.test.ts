@@ -61,3 +61,52 @@ test("rejects excessive file counts and unpacked sizes", async () => {
   const large = Object.fromEntries(Array.from({length: 11}, (_, i) => [String(i), block]));
   expect((await send(zipSync(large, {level: 1}))).status).toBe(413);
 }, 15000);
+
+const manifest = strToU8('{"name":"private-value","scripts":{"install":"never-execute"}}');
+
+test.each([
+  ["package.json", "."],
+  ["archive/site/package.json", "archive/site"],
+  ["वेब/package.json", "वेब"],
+])("locates %s and skips dependencies and generated files", async (path, root) => {
+  const response = await send(zipSync({
+    [path]: manifest,
+    "src/node_modules/demo/package.json": manifest,
+    "dist/package.json": manifest,
+    ".next/package.json": manifest,
+    "__MACOSX/package.json": manifest,
+    ".env": strToU8("KEY=private-value"),
+  }));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.project).toMatchObject({status: "found", root});
+  expect(JSON.stringify(result)).not.toMatch(/private-value|never-execute/);
+});
+
+test.each([
+  ["missing", {"node_modules/lib/package.json": manifest}],
+  ["missing", {"app/package.json.bak": manifest}],
+  ["multiple", {"api/package.json": manifest, "web/package.json": manifest}],
+  ["multiple", {"package.json": manifest, "web/package.json": manifest}],
+  ["multiple", {"package.json": strToU8('{"workspaces":["apps/*"]}')}],
+  ["invalid", {"package.json": strToU8("{private-value")}],
+  ["invalid", {"package.json": strToU8("[]")}],
+  ["invalid", {"package.json": new Uint8Array([255])}],
+  ["uncertain", {"package.json": strToU8("{}")}],
+  ["uncertain", {"package.json": strToU8('{"name":null,"dependencies":42}')}],
+  ["oversized", {"package.json": new Uint8Array(MiB + 1)}],
+] as [string, Record<string, Uint8Array>][])("explains %s without choosing a root", async (status, entries) => {
+  const response = await send(zipSync(entries));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.project.status).toBe(status);
+  expect(result.project.next).toBeTruthy();
+  expect(result.project.root).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain("private-value");
+});
+
+test("rejects a bad path even after a valid manifest", async () => {
+  const response = await send(zipSync({"package.json": manifest, "../bad": manifest}));
+  expect(response.status).toBe(400);
+  expect((await response.json()).project).toBeUndefined();
+});

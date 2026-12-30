@@ -1,11 +1,12 @@
+import type { ProjectResult } from "../../../lib/project";
 import { uploadLimit } from "../../../lib/limits";
 import { UploadError, validateZip } from "../../../lib/zip";
 
 export const runtime = "nodejs";
 let active = 0;
 
-function reply(status: number, message: string) {
-  return Response.json({ message }, { status, headers: { "Cache-Control": "no-store" } });
+function reply(status: number, message: string, project?: ProjectResult) {
+  return Response.json({ message, project }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -38,8 +39,8 @@ export async function POST(request: Request) {
     }
     signal.throwIfAborted();
     if (length !== null && used !== capacity) throw new Error();
-    const count = await validateZip(bytes.subarray(0, used), signal);
-    return reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}. We haven’t checked what your app needs yet.`);
+    const { files: count, project } = await validateZip(bytes.subarray(0, used), signal);
+    return reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
   } catch (error) {
     if (signal.aborted) return reply(408, "The upload timed out. Try a smaller ZIP.");
     if (error instanceof UploadError) return reply(error.status, error.message);

@@ -37,7 +37,7 @@ export default function Home() {
           Get your app ready<br/><span className="text-[#305ef5]">to go live.</span>
         </h1>
         <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-          Start by checking that we can read your project ZIP.
+          Upload your ZIP to find the folder your Node.js app runs from.
         </p>
         <Upload />
       </main>
