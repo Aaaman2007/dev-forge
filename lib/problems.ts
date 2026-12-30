@@ -1,4 +1,8 @@
 export const problems = {
+  repoLink: ["Paste a link like https://github.com/owner/project without a branch or file name.", "https://github.com/owner/project जैसा लिंक दें। शाखा या फ़ाइल का नाम हटाएँ।", "https://github.com/owner/project jaisa link daalo. Branch ya file ka naam hatao."],
+  repoMissing: ["Check the link. Private or empty projects can’t be imported. You can upload a ZIP instead.", "लिंक जाँचें। निजी या खाली प्रोजेक्ट नहीं पढ़ सकते। आप ZIP अपलोड कर सकते हैं।", "Link check karo. Private ya khaali project import nahi hoga. ZIP upload kar sakte ho."],
+  repoLimit: ["GitHub limited access. Try later or upload a ZIP.", "GitHub ने पहुँच सीमित की है। बाद में कोशिश करें या ZIP दें।", "GitHub ki limit aa gayi. Baad mein try karo ya ZIP do."],
+  repoUnavailable: ["Couldn’t download from GitHub. Try again or upload a ZIP.", "GitHub से डाउनलोड नहीं हुआ। फिर कोशिश करें या ZIP दें।", "GitHub se download nahi hua. Phir try karo ya ZIP do."],
   missing: ["We couldn’t find package.json. Zip the folder containing that file.", "package.json नहीं मिला। जिस फ़ोल्डर में यह फ़ाइल है उसकी ZIP बनाएँ।", "package.json nahi mila. Jis folder mein ye file hai uski ZIP banao."],
   multiple: ["There may be several apps. Zip one app folder with its own package.json.", "कई ऐप हो सकते हैं। एक ऐप के फ़ोल्डर की उसके package.json के साथ ZIP बनाएँ।", "Kai apps ho sakti hain. Ek app ke folder ki uske package.json ke saath ZIP banao."],
   invalid: ["We couldn’t read package.json. Restore the original file from your working app.", "package.json पढ़ नहीं पाए। अपने चल रहे ऐप की मूल फ़ाइल वापस रखें।", "package.json padh nahi paaye. Working app ki original file wapas rakho."],

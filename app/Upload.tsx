@@ -1,5 +1,6 @@
 "use client";
 
+import { archiveRequest, repositoryId } from "../lib/repository";
 import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
 import type { ProjectResult } from "../lib/project";
@@ -11,8 +12,10 @@ import { reviewSteps } from "../lib/checklist";
 
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
+  const [github, setGithub] = useState(false);
+  const [link, setLink] = useState("");
   const [file, setFile] = useState<File>();
-  const [original,setOriginal] = useState<{file:File; source:string; ai:boolean}>();
+  const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
   const [project, setProject] = useState<ProjectResult>();
@@ -28,21 +31,22 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
 
   async function upload() {
-    if (!file || busy) return;
+    if (busy) return;
+    const input = github ? repositoryId(link) : file;
+    if (!input) return setError(github ? "repoLink" : "type");
     setBusy(true);
     setError(undefined);
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST", body: file, headers: { "Content-Type": "application/zip" },
-      });
+      const response = await fetch("/api/upload", archiveRequest(input));
       const result: { project?: ProjectResult; code?: Problem } = await response.json();
       if (!response.ok || !result.project) setError(result.code ?? "broken");
       else if (result.project.status !== "found") setError(result.project.status);
       else {
         const source = response.headers.get("x-launchpad-source");
         if (source && result.project.issues?.length) {
-          setOriginal({file, source, ai:response.headers.get("x-launchpad-ai") === "on"});
+          setOriginal({file:input, source, ai:response.headers.get("x-launchpad-ai") === "on"});
         }
+        setLink("");
         setProject(result.project);
         onReview(true);
       }
@@ -72,8 +76,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <span role="status">{done.size} / {steps.length} {t("count")}</span>
           <button className="cursor-pointer py-2 text-blue-700 hover:underline" onClick={() => {
-            setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
-          }}>{t("again")}</button>
+            setGithub(false); setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
+          }}>{t(github ? "another" : "again")}</button>
         </div>
         <progress aria-label={t("count")} value={done.size} max={steps.length} className="block h-2 w-full overflow-hidden rounded-full accent-blue-600" />
         {done.size === steps.length && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-4 text-emerald-900">{t("complete")}</p>}
@@ -108,6 +112,26 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
 
   return (
     <section aria-label={t("choose")} className="mt-6 w-full max-w-lg rounded-3xl border border-blue-100 bg-white p-5 shadow-xl shadow-blue-900/5">
+      <div className="mb-4 flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
+        {[false,true].map(mode => <button type="button" key={String(mode)} disabled={busy}
+          aria-pressed={github === mode}
+          className={`flex-1 cursor-pointer rounded-lg p-2 ${github === mode ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}
+          onClick={() => { setGithub(mode); setError(undefined); setFile(undefined); setLink(""); }}>
+          {mode ? "GitHub" : "ZIP"}
+        </button>)}
+      </div>
+      {github ? <form className="text-left" onSubmit={e => { e.preventDefault(); void upload(); }}>
+        <label className="block font-semibold">{t("github")}
+          <input type="text" inputMode="url" autoComplete="off" spellCheck={false} disabled={busy}
+            value={link} onChange={e => { setLink(e.target.value); setError(undefined); }}
+            placeholder="https://github.com/owner/project"
+            className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-base font-normal focus:outline-blue-600" />
+        </label>
+        <p className="my-4 text-sm text-slate-600">{t("repoHelp")}</p>
+        <button disabled={!link.trim() || busy} className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-600">
+          {t(busy ? "repoBusy" : "repoCheck")}
+        </button>
+      </form> : <>
       <label className="relative flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/50 p-5 hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-600">
         <svg aria-hidden="true" className="size-7 text-blue-600" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" viewBox="0 0 24 24">
           <path d="M12 16V3m-5 5 5-5 5 5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/>
@@ -123,6 +147,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600">
         {busy ? t("busy") : t("upload")}
       </button>
+      </>}
       {error && <p role="alert" className="mt-4 text-sm text-red-800">{problems[error][lang]}</p>}
     </section>
   );

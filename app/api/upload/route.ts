@@ -1,3 +1,4 @@
+import { githubArchive } from "../../../lib/github";
 import { createHash } from "node:crypto";
 import { validIds } from "../../../lib/fix-types";
 import { makeCopy } from "../../../lib/copy";
@@ -25,23 +26,29 @@ export async function POST(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return fail(403, "origin");
   if (request.headers.has("content-encoding") && request.headers.get("content-encoding") !== "identity")
     return fail(415, "type");
-  if (request.headers.get("content-type") !== "application/zip" || !request.body)
+  const repo = request.headers.get("x-launchpad-github");
+  const declared = request.headers.get("content-length");
+  if (repo !== null && request.body && declared !== "0") return fail(415, "type");
+  if (repo === null && (request.headers.get("content-type") !== "application/zip" || !request.body))
     return fail(415, "type");
-  const length = request.headers.get("content-length");
-  if (length && Number(length) > uploadLimit) return fail(413, "size");
+  if (declared && Number(declared) > uploadLimit) return fail(413, "size");
   if (active >= 2) return fail(503, "busy");
 
   if (request.signal.aborted) return fail(408, "timeout");
-  if (request.body.locked || request.bodyUsed) return fail(400, "broken");
+  if (request.body?.locked || request.bodyUsed) return fail(400, "broken");
   if (!admit(performance.now())) return fail(429, "rate");
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
-  const reader = request.body.getReader();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   active++;
-  const stop = () => { void reader.cancel().catch(() => {}); };
+  const stop = () => { void reader?.cancel().catch(() => {}); };
   signal.addEventListener("abort", stop, { once: true });
   let bytes: Buffer | undefined;
   const edits = new Map<string, Buffer>();
   try {
+    const source = repo !== null ? await githubArchive(repo, signal) : request;
+    reader = source.body!.getReader();
+    const length = source.headers.get("content-length");
+    if (Number(length) > uploadLimit) throw new UploadError("size", 413);
     // Enforce the cap even for chunked requests with no Content-Length.
     const capacity = length === null ? uploadLimit : Number(length);
     if (!Number.isSafeInteger(capacity) || capacity <= 0) throw new Error();

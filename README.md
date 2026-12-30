@@ -1,4 +1,4 @@
-# Launchpad · Review and download fixes (Phase 10)
+# Launchpad · Check public GitHub projects (Phase 11)
 
 ## Quick test
 
@@ -11,6 +11,12 @@ Use Node.js 24. From the project directory run:
 Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
 
 The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+
+## Check a public GitHub project
+
+Start the app as above. Choose **GitHub**, paste a public project homepage such as https://github.com/Aaaman2007/dev-forge and click **Check GitHub project**. Expect a readiness checklist for the default branch. If the project has supported fixes, review them and approve a separate ZIP download. Nothing is written to GitHub or deployed. Private projects, specific branches and individual file links are unsupported. Use a ZIP with secrets removed for private projects.
+
+The browser sends an owner and repository name in the X-Launchpad-GitHub header on a bodyless POST to /api/upload. The server requests the public ZIP via api.github.com and accepts one redirect to codeload.github.com for that repository. No access token is needed. GitHub may limit downloads. The same time, size, path and concurrency checks apply as for uploads. Approval fetches the archive again and requires an identical digest. If it changed, review the project again. The optional AI feature receives only predefined change categories.
 
 ## Optional AI plan
 
@@ -43,7 +49,7 @@ Open the address printed by Next.js and try these two files in the project direc
 
 The check runs automatically after ZIP validation. “Fix first” identifies conflicts or unsuitable numeric ports. “Review” flags possible issues such as a development command, a missing entry file, a missing build for Next.js or generated output, a literal --config reference, a local-only listener, or an undocumented required setting. Public-looking secret names also get a warning. Checking a box does not dismiss a finding or change code.
 
-These are static patterns, not a guarantee. Custom scripts, computed paths, indirect port assignments, external build steps and hosting settings can change the outcome. An example file documents a name without proving that its value is configured. This branch does not run uploaded projects, call an AI service, make fixes or deploy apps.
+These are static patterns, not a guarantee. Custom scripts, computed paths, indirect port assignments, external build steps and hosting settings can change the outcome. An example file documents a name without proving that its value is configured. Analysis never runs or deploys projects. Optional AI planning and approved fixes are separate actions.
 
 
 [Render setup and release checks](DEPLOY.md) · [Service configuration](render.yaml)

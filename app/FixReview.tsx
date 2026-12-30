@@ -1,5 +1,6 @@
 "use client";
 
+import { archiveRequest } from "../lib/repository";
 import { useState } from "react";
 import type { Fix, FixId } from "../lib/fix-types";
 import type { Language } from "../lib/messages";
@@ -21,6 +22,8 @@ const copy = {
   unsupported:["No automatic edit is available for these issues. Follow the checklist below.", "इन समस्याओं के लिए अपने आप बदलाव उपलब्ध नहीं हैं। नीचे के चरण देखें।", "In issues ke liye automatic edit nahi hai. Neeche checklist dekho."],
   approve:["Approve and download copy", "मंज़ूर करें और कॉपी डाउनलोड करें", "Approve karke copy download karo"],
   saving:["Checking your copy…", "कॉपी की जाँच हो रही है…", "Copy check ho rahi hai…"],
+  github:["Approval downloads the project again. If it changed, check it again first. Your copy stays separate from GitHub.", "मंज़ूरी पर प्रोजेक्ट फिर डाउनलोड होगा। बदलाव होने पर दोबारा जाँचें। GitHub पर बदलाव नहीं होगा।", "Approval par project dobara download hoga. Badla hai toh phir check karo. GitHub par koi change nahi hoga."],
+  githubFail:["Couldn’t make a copy. Check the GitHub project again and review any changes.", "कॉपी नहीं बनी। GitHub प्रोजेक्ट फिर जाँचें और बदलाव देखें।", "Copy nahi bani. GitHub project dobara check karo aur changes dekho."],
   explain:["Approval sends the same ZIP again to create a separate copy. Other files, including any secrets, stay in the copy. Keep it private.",
     "मंज़ूरी पर वही ZIP फिर भेजकर अलग कॉपी बनेगी। मूल फ़ाइलें और उनमें मौजूद पासवर्ड कॉपी में भी रहेंगे। इसे निजी रखें।",
     "Approval par wahi ZIP phir bhejkar alag copy banegi. Baaki files aur secrets copy mein bhi rahenge. Ise private rakho."],
@@ -37,7 +40,7 @@ const copy = {
   example:["Create a list of blank settings. You still need to supply private values on the host.", "खाली सेटिंग्स की सूची बनाएँ। निजी मान होस्ट पर अलग से भरें।", "Blank settings ki list banao. Private values host par alag se deni hongi."],
 } as const satisfies Record<string,readonly [string,string,string]>;
 
-type Props = {lang: Language; file: File; source: string; fixes: Fix[]; ai: boolean};
+type Props = {lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
 
 export default function FixReview({lang, file, source, fixes, ai}: Props) {
   const t = (id: keyof typeof copy) => copy[id][lang];
@@ -68,9 +71,9 @@ export default function FixReview({lang, file, source, fixes, ai}: Props) {
     setFailure(false);
     setRemaining(undefined);
     try {
-      const r = await fetch("/api/upload",{method:"POST", body:file, headers:{
-        "content-type":"application/zip", "x-launchpad-source":source, "x-launchpad-approve":selected.join(","),
-      }});
+      const r = await fetch("/api/upload",archiveRequest(file, {
+        "x-launchpad-source":source, "x-launchpad-approve":selected.join(","),
+      }));
       if (!r.ok || r.headers.get("content-type") !== "application/zip") throw new Error();
       const url = URL.createObjectURL(await r.blob());
       const link = document.createElement("a");
@@ -121,12 +124,12 @@ export default function FixReview({lang, file, source, fixes, ai}: Props) {
           </span>
         </label>)}
       </div>
-      <p className="mb-3 text-slate-600">{t("explain")}</p>
+      <p className="mb-3 text-slate-600">{t(typeof file === "string" ? "github" : "explain")}</p>
       <button type="button" onClick={download} disabled={!selected.length || !!busy}
         className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600">
         {busy === "save" ? t("saving") : t("approve") + " (" + selected.length + ")"}
       </button>
-      {failure && <p role="alert" className="mt-3 text-red-800">{t("failure")}</p>}
+      {failure && <p role="alert" className="mt-3 text-red-800">{t(typeof file === "string" ? "githubFail" : "failure")}</p>}
       {remaining !== undefined && <p role="status" className="mt-3 rounded-xl bg-blue-50 p-3">
         <strong>{t("remaining")} · {remaining}</strong> {t("recheck")}
       </p>}
