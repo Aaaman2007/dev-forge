@@ -1,6 +1,8 @@
+import Upload from "./Upload";
+
 function PaperPlane() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 400 180" className="w-full max-w-105">
+    <svg aria-hidden="true" viewBox="0 0 400 180" className="w-full max-w-64">
       <g fill="white">
         <path d="M26 92a20 20 0 0 1 19-20 31 31 0 0 1 60 4 17 17 0 0 1 17 16Z"/>
         <path d="M285 128a14 14 0 0 1 15-14 23 23 0 0 1 45-5 19 19 0 0 1 22 19Z"/>
@@ -31,16 +33,13 @@ export default function Home() {
       </header>
       <main className="flex flex-1 flex-col items-center justify-center pb-16 text-center">
         <PaperPlane />
-        <h1 className="mt-5 text-[clamp(2.5rem,6vw,5rem)] leading-[1.04] font-bold tracking-[-0.055em]">
+        <h1 className="mt-5 text-[clamp(2.2rem,5vw,4rem)] leading-[1.04] font-bold tracking-[-0.055em]">
           Get your app ready<br/><span className="text-[#305ef5]">to go live.</span>
         </h1>
         <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-          Built an app on your laptop? Soon you’ll get a simple checklist showing what you need to put it online.
+          Start by checking that we can read your project ZIP.
         </p>
-        <p className="mt-9 flex items-center gap-2 text-sm font-medium text-slate-600">
-          <span className="size-2 rounded-full bg-amber-400" />
-          Project uploads are coming soon
-        </p>
+        <Upload />
       </main>
     </div>
   );
