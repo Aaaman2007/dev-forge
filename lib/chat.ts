@@ -7,6 +7,9 @@ import type { IssueCode } from "./issues";
 import type { FixId } from "./fix-types";
 
 export const prompts = {
+  zip:["How do I prepare a ZIP?", "ZIP कैसे बनाऊँ?", "ZIP kaise banau?"],
+  github:["Can I use GitHub?", "GitHub कैसे इस्तेमाल करूँ?", "GitHub kaise use karun?"],
+  privacy:["Is my code run?", "क्या मेरा कोड चलेगा?", "Kya mera code chalega?"],
   first:["What should I fix first?", "पहले क्या ठीक करूँ?", "Pehle kya fix karun?"],
   next:["What’s next?", "अब क्या करूँ?", "Ab kya karun?"],
   fix:["How do I apply fixes?", "बदलाव कैसे करूँ?", "Fix kaise karun?"],
@@ -28,6 +31,9 @@ export type Turn = {topic:Topic; index?:number; ranked?:FixId[]};
 // Discard the actual text. Only a known topic is kept in the transcript.
 export function topicFor(text:string): Topic {
   const s = text.toLowerCase();
+  if (/github|गिटहब/.test(s)) return "github";
+  if (/privacy|safe|secure|run my code|सुरक्षित|गोपनीय/.test(s)) return "privacy";
+  if (/zip|upload|अपलोड|ज़िप/.test(s)) return "zip";
   if (/price|cost|charge|free|paisa|paise|kharch|कीमत|खर्च|पैसे/.test(s)) return "cost";
   if (/database|\bdb\b|mongo|sql|डेटाबेस/.test(s)) return "db";
   if (/\bport\b|पोर्ट/.test(s)) return "port";
@@ -58,16 +64,16 @@ export function makeTurn(topic:Topic, done:Set<number>, count:number, previous?:
   return {topic,index:Math.min(index,count)};
 }
 
-export function respond(project:ProjectResult, turn:Turn, lang:Language) {
+export function respond(project:ProjectResult | undefined, turn:Turn, lang:Language) {
   const {topic,ranked} = turn;
-  const steps = reviewSteps(project,lang);
+  const steps = project ? reviewSteps(project,lang) : [];
   const select = (en:string,hi:string,mix:string) => [en,hi,mix][lang];
   const explain = (i:number) => {
     const step=steps[i];
     return step ? [step.title,step.value,step.status,step.detail,step.next].filter(Boolean).join(" · ")
       : select("That’s the end of the checklist. Recheck your edited copy before going live.","सूची पूरी हुई। ऑनलाइन जाने से पहले बदली हुई कॉपी दोबारा जाँचें।","List khatam. Live jaane se pehle edited copy dobara check karo.");
   };
-  if (topic==="first" || topic==="next") return explain(turn.index ?? 0);
+  if (project && (topic==="first" || topic==="next")) return explain(turn.index ?? 0);
   if (topic==="ai") {
     if (!ranked) return select("AI is unavailable. Try the local suggestions.","AI उपलब्ध नहीं है। स्थानीय सुझाव देखें।","AI available nahi hai. Local suggestions dekho.");
     if (!ranked.length) return select("AI didn’t choose a fix. Review the checklist.","AI ने बदलाव नहीं चुना। सूची देखें।","AI ne fix nahi chuna. List dekho.");
@@ -75,10 +81,22 @@ export function respond(project:ProjectResult, turn:Turn, lang:Language) {
   }
   if (topic==="live") return select("I can’t publish or generate a link yet. Review the checklist, then test your app on a hosting service.","अभी मैं ऐप प्रकाशित या लिंक नहीं बना सकता। सूची जाँचें और होस्टिंग सेवा पर ऐप आज़माएँ।","Abhi main publish ya link generate nahi kar sakta. Checklist dekho aur hosting service par app test karo.");
   if (topic==="cost") return select("I don’t know the price. Check your hosting service’s pricing page before signing up.","मुझे कीमत नहीं पता। पहले होस्टिंग सेवा के पेज पर कीमत देखें।","Price pata nahi hai. Pehle hosting service ka pricing page dekho.");
+  if (topic==="zip") return select("Find the folder with package.json. Make a copy without .env, passwords, keys or node_modules. Right-click the copy, choose Compress and select ZIP. Keep it under 20 MB.",
+    "package.json वाले फ़ोल्डर की कॉपी बनाएँ। उससे .env, पासवर्ड, कुंजियाँ और node_modules हटाएँ। कॉपी पर राइट क्लिक करके Compress में ZIP चुनें। आकार 20 MB से कम रखें।",
+    "package.json wale folder ki copy banao. Copy se .env, passwords, keys aur node_modules hatao. Right-click karke Compress mein ZIP chuno. 20 MB se kam rakho.");
+  if (topic==="github") return select("Minimize chat and choose GitHub on the upload page. Paste the main page link of a public project. For private projects, use a ZIP without secrets.",
+    "चैट छोटी करें और अपलोड पेज पर GitHub चुनें। सार्वजनिक प्रोजेक्ट का मुख्य लिंक दें। निजी प्रोजेक्ट के लिए बिना पासवर्ड वाली ZIP दें।",
+    "Chat minimize karke upload page par GitHub chuno. Public project ka main link paste karo. Private project ke liye secrets ke bina ZIP do.");
+  if (topic==="privacy") return select("Launchpad reads the ZIP in server memory without running your code. Remove passwords, keys and .env files before uploading.",
+    "Launchpad सर्वर की मेमोरी में ZIP पढ़ता है। कोड नहीं चलता। अपलोड से पहले पासवर्ड, कुंजियाँ और .env हटाएँ।",
+    "Launchpad server memory mein ZIP padhta hai. Code nahi chalta. Pehle passwords, keys aur .env hatao.");
+  if (!project) return select("I need a project to check that. Choose a Node.js ZIP here, then confirm the upload. I can also explain ZIPs, GitHub or privacy.",
+    "इसके लिए प्रोजेक्ट चाहिए। यहाँ Node.js की ZIP चुनकर अपलोड करें। मैं ZIP, GitHub और गोपनीयता भी समझा सकता हूँ।",
+    "Iske liye project chahiye. Yahan Node.js ZIP chuno aur upload karo. ZIP, GitHub ya privacy ke baare mein bhi puch sakte ho.");
   if (topic==="fix") return project.fixes?.length
-    ? select("Open Review suggested fixes below. Select only changes you understand, approve the download and check the new ZIP. Your original stays unchanged.","नीचे सुझाए गए बदलाव देखें। समझकर बदलाव चुनें, कॉपी डाउनलोड करें और नई ZIP जाँचें। मूल प्रोजेक्ट नहीं बदलेगा।","Neeche Suggested fixes dekho. Samajh kar changes chuno, copy download karo aur nayi ZIP check karo. Original nahi badlega.")
+    ? select("Choose Open fix review. Select only changes you understand, approve the download and check the new ZIP. Your original stays unchanged.","बदलाव देखें पर क्लिक करें। समझकर बदलाव चुनें, कॉपी डाउनलोड करें और नई ZIP जाँचें। मूल प्रोजेक्ट नहीं बदलेगा।","Fixes dekho par click karo. Samajh kar changes chuno, copy download karo aur nayi ZIP check karo. Original nahi badlega.")
     : select("No automatic edits are available. Follow the checklist manually.","अपने आप बदलाव उपलब्ध नहीं हैं। सूची के चरण खुद जाँचें।","Automatic edits available nahi hain. Checklist khud dekho.");
-  if (topic==="help") return select("I can explain this scan. Ask about Node.js, the port, settings, start command or database.","मैं इस जाँच में मदद कर सकता हूँ। Node.js, पोर्ट, सेटिंग्स, कमांड या डेटाबेस के बारे में पूछें।","Main scan samjha sakta hoon. Node.js, port, settings, command ya database ke baare mein pucho.");
+  if (topic==="help" || topic==="first" || topic==="next") return select("I can explain this scan. Ask about Node.js, the port, settings, start command or database.","मैं इस जाँच में मदद कर सकता हूँ। Node.js, पोर्ट, सेटिंग्स, कमांड या डेटाबेस के बारे में पूछें।","Main scan samjha sakta hoon. Node.js, port, settings, command ya database ke baare mein pucho.");
   return respondTopic(topic);
 
   function respondTopic(key:keyof typeof groups):string {

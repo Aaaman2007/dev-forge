@@ -21,8 +21,11 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [error, setError] = useState<Problem>();
   const [project, setProject] = useState<ProjectResult>();
   const [done, setDone] = useState(new Set<number>());
+  const [session,setSession] = useState(0);
+  const [expanded,setExpanded] = useState(false);
+  const review = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, [project]);
+  useEffect(() => { if (!document.activeElement?.closest("#project-chat")) heading.current?.focus(); }, [project]);
 
   function choose(next?: File) {
     const issue = !next ? undefined : !/\.zip$/i.test(next.name) ? "type"
@@ -59,10 +62,21 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     }
   }
 
+  const steps = project ? reviewSteps(project,lang) : [];
+  const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
+    count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
+    error={error && problems[error][lang]}
+    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={upload}
+    review={()=>{
+      setExpanded(true);
+      requestAnimationFrame(()=>{
+        review.current?.focus({preventScroll:true});
+        review.current?.scrollIntoView({block:"start"});
+      });
+    }} />;
   if (project) {
-    const steps = reviewSteps(project, lang);
     const flagged = project.issues?.length ?? 0;
-    return (
+    return (<>
       <section className="w-full max-w-2xl pt-4 text-left">
         <h1 tabIndex={-1} ref={heading} className="text-3xl font-bold leading-snug outline-none sm:text-4xl">{t("ready")}</h1>
         <p className="mt-2 text-slate-600">{t("notice")}</p>
@@ -73,12 +87,13 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             <p className="mt-1">{issueLabels.note[lang]}</p>
           </> : issueLabels.clear[lang]}
         </div>
-        <ProjectChat project={project} lang={lang} done={done} count={steps.length} ai={!!original?.ai} />
-        {original && <FixReview lang={lang} fixes={project.fixes ?? []} {...original} />}
+        {original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
+          <FixReview open={expanded} setOpen={setExpanded} lang={lang} fixes={project.fixes ?? []} {...original} />
+        </div>}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <span role="status">{done.size} / {steps.length} {t("count")}</span>
           <button className="cursor-pointer py-2 text-blue-700 hover:underline" onClick={() => {
-            setGithub(false); setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
+            setSession(n=>n+1); setExpanded(false); setGithub(false); setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
           }}>{t(github ? "another" : "again")}</button>
         </div>
         <progress aria-label={t("count")} value={done.size} max={steps.length} className="block h-2 w-full overflow-hidden rounded-full accent-blue-600" />
@@ -108,11 +123,11 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             </li>
           ))}
         </ol>
-      </section>
+      </section>{chat}</>
     );
   }
 
-  return (
+  return (<>
     <section aria-label={t("choose")} className="mt-6 w-full max-w-lg rounded-3xl border border-blue-100 bg-white p-5 shadow-xl shadow-blue-900/5">
       <div className="mb-4 flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
         {[false,true].map(mode => <button type="button" key={String(mode)} disabled={busy}
@@ -151,6 +166,6 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       </button>
       </>}
       {error && <p role="alert" className="mt-4 text-sm text-red-800">{problems[error][lang]}</p>}
-    </section>
+    </section>{chat}</>
   );
 }

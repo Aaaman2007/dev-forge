@@ -1,4 +1,4 @@
-# Launchpad · Project chat (Phase 12)
+# Launchpad · Floating project chat (Phase 12.1)
 
 ## Quick test
 
@@ -14,7 +14,9 @@ The example is a scanner fixture. Its session secret is still blank and the host
 
 ## Try project chat
 
-After checking a ZIP or a public GitHub project, look for **Project chat** above the fixes. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate the conversation. **Clear chat**, checking another project or refreshing the page clears the conversation.
+Click the blue **Project chat** button at the bottom right of the homepage. Ask how to make a ZIP, use GitHub or keep credentials private. Choose **Choose ZIP** inside chat and confirm with **Upload and check ZIP**. You can also use the regular ZIP or GitHub form. Press the minus button or Escape to minimize chat. Reopen it to continue in the same tab.
+
+After analysis, use **Open fix review** in chat to inspect available changes. Chat cannot approve or apply edits. If no automatic edits are available, use the checklist. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate the conversation. **Clear chat**, checking another project or refreshing the page clears the conversation.
 
 The chat uses local topic matching and the original scan. It recognizes common questions about startup, Node.js, port, host, build, settings, database, fixes, cost and publishing. It can misunderstand a question. The question bubble shows the recognized topic so you can check. It keeps up to 12 turns in the tab. Never enter secrets. Free text is neither stored in the transcript nor sent to a model. The chat cannot run, edit or publish an app. Use the separate review and approval controls for changes.
 

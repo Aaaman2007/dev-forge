@@ -44,7 +44,7 @@ export default function Home() {
           ))}
         </div>
       </header>
-      <main className="flex flex-1 flex-col items-center justify-center pb-16 text-center">
+      <main className="flex flex-1 flex-col items-center justify-center pb-24 text-center">
         {!review && <>
           <PaperPlane />
           <h1 className={`mt-4 text-[clamp(2rem,5vw,4rem)] font-bold ${lang === 1 ? "leading-snug" : "leading-[1.08] tracking-tight"}`}>

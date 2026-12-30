@@ -41,11 +41,10 @@ const copy = {
   example:["Create a list of blank settings. You still need to supply private values on the host.", "खाली सेटिंग्स की सूची बनाएँ। निजी मान होस्ट पर अलग से भरें।", "Blank settings ki list banao. Private values host par alag se deni hongi."],
 } as const satisfies Record<string,readonly [string,string,string]>;
 
-type Props = {lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
+type Props = {open:boolean; setOpen:(open:boolean)=>void; lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
 
-export default function FixReview({lang, file, source, fixes, ai}: Props) {
+export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: Props) {
   const t = (id: keyof typeof copy) => copy[id][lang];
-  const [open,setOpen] = useState(false);
   const [selected,setSelected] = useState<FixId[]>([]);
   const [ranks,setRanks] = useState<FixId[]>();
   const [offline,setOffline] = useState(false);

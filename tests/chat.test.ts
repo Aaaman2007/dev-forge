@@ -54,3 +54,16 @@ test("optional ranking sends fixed categories only and rejects invented answers"
   expect(fetch.mock.calls[0]).toEqual(["/api/recommend",{method:"POST",headers:{"x-launchpad-options":"port"}}]);
   await expect(rankFixes(fixes)).rejects.toThrow();
 });
+
+test("pre-upload chat explains preparation and never invents findings",()=>{
+  expect(topicFor("How do I upload?")).toBe("zip");
+  expect(topicFor("GitHub कैसे इस्तेमाल करूँ?")).toBe("github");
+  expect(topicFor("Is this safe?")).toBe("privacy");
+  for (const lang of [0,1,2] as const) {
+    expect(respond(undefined,{topic:"zip"},lang)).toContain("package.json");
+    expect(respond(undefined,{topic:"privacy"},lang)).toContain(".env");
+    expect(respond(undefined,{topic:"github"},lang)).toContain("GitHub");
+  }
+  for (const topic of ["first","fix","db","port"] as const)
+    expect(respond(undefined,{topic},0)).toContain("I need a project");
+});
