@@ -1,4 +1,6 @@
-import { DatabaseDetector } from "./database";
+import { SourceCollector } from "./sources";
+import { environmentReport, type EnvironmentReport } from "./environment";
+import { databaseFindings } from "./database";
 import { RuntimeDetector, type Runtime, type Finding } from "./runtime";
 import { MiB } from "./limits";
 
@@ -11,11 +13,12 @@ export type ProjectResult = {
   root?: string;
   runtime?: Runtime;
   databases?: Finding[];
+  environment?: EnvironmentReport;
 };
 
 // Keep at most one candidate. A second manifest makes the root ambiguous.
 export class ProjectDetector {
-  private database = new DatabaseDetector();
+  private sources = new SourceCollector();
   private runtime = new RuntimeDetector();
   private count = 0;
   private root = "";
@@ -28,7 +31,7 @@ export class ProjectDetector {
     if (parts.some(p => ignored.has(p.toLowerCase()))) return;
     if (name !== "package.json") {
       const runtime = this.runtime.begin(path, name, size);
-      return runtime ?? this.database.begin(path, size);
+      return runtime ?? this.sources.begin(path, size);
     }
     if (++this.count > 1 || size > MiB) return;
     this.root = parts.join("/") || ".";
@@ -78,17 +81,19 @@ export class ProjectDetector {
       status: "uncertain", title: "We found package.json but can’t identify the app",
       next: "Check that the ZIP includes the original package.json from your working app.",
     };
+    const sources = this.sources.select(this.root);
     return {
       status: "found", title: "We found a likely Node.js project",
       root: this.root,
-      databases: this.database.result(this.root, fields),
+      databases: databaseFindings(sources, fields),
+      environment: environmentReport(sources),
       runtime: this.runtime.result(this.root, fields),
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }
 
   clear() {
-    this.database.clear();
+    this.sources.clear();
     this.runtime.clear();
     this.manifest?.fill(0);
   }

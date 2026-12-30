@@ -24,6 +24,32 @@ function Setting({ label, finding }: {
   );
 }
 
+function Environment({ report }: { report: NonNullable<ProjectResult["environment"]> }) {
+  return (
+    <section className="mt-3 rounded-xl border border-slate-200 p-4" aria-label="Environment variables">
+      <h2 className="font-semibold">App settings (environment variables)</h2>
+      <p className="mt-2 text-slate-600">{report.items.length
+        ? "These are setting names. Keep passwords and private keys out of your ZIP."
+        : "We couldn’t identify any settings. Check your app’s setup instructions in case we missed some."}</p>
+      {report.partial && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-amber-950">
+        This list may be incomplete. Some names or files couldn’t be checked.
+      </p>}
+      <ul className="divide-y divide-slate-200">
+        {report.items.map(item => (
+          <li key={item.name} className="pt-4 pb-3 last:pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <code className="break-all font-semibold text-blue-800">{item.name}</code>
+              <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">{item.status}</span>
+            </div>
+            <p className="mt-2 text-slate-600">{item.reason}</p>
+            <p className="mt-1">{item.next}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Upload() {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
@@ -93,6 +119,7 @@ export default function Upload() {
             label={finding.value ? "Database · " + finding.value : "Database check"}
             finding={{ ...finding, value: undefined }} />
         ))}
+        {project?.environment && <Environment report={project.environment} />}
       </div>
     </section>
   );

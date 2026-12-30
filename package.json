@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "demo:database": "node scripts/database-demo.mjs"
+    "demo:database": "node scripts/database-demo.mjs",
+    "demo:environment": "node scripts/environment-demo.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",

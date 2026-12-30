@@ -1,6 +1,6 @@
-# Launchpad · Phase 5
+# Launchpad · Phase 6
 
-Find the likely Node.js app folder inside a ZIP. Check the start command, Node.js version settings and database clues without executing uploaded code. These settings cannot prove that the app will run.
+Find the likely Node.js app folder inside a ZIP. Check the start command, Node.js version settings and database clues, and identify app setting names without executing uploaded code. These settings cannot prove that the app will run.
 
 ## Run locally
 
@@ -40,6 +40,20 @@ Run `npm run demo:database` in the project directory. Upload one generated file 
 The analyzer checks direct dependencies, literal imports in JavaScript and TypeScript, Prisma datasource providers and literal dialect settings. It can report several possibilities. A detected setting does not prove a connection works. Dynamic settings and unsupported databases may be missed. Unknown does not mean no database is needed.
 
 The source scan uses at most 256 KiB per file and 4 MiB per ZIP. It flags incomplete checks when relevant files exceed these limits. Test and example folders are ignored for database identification. Source buffers are cleared after analysis. No connection is attempted.
+
+## Environment variable names
+
+Run `npm run demo:environment` in the project directory and upload `demo-environment.zip`. The sample uses dummy data. Expect five names.
+
+| Names | Result |
+| --- | --- |
+| DATABASE_URL, SESSION_SECRET | Likely required |
+| PORT | Likely optional |
+| NEXT_PUBLIC_TITLE, SUPPORT_EMAIL | Check |
+
+Only include example files with placeholder values. Leave real .env files and credentials out of your ZIP. The scanner reads names from .env.example, .env.sample and .env.template variants, common process.env and import.meta.env references, and Prisma env calls. It ignores real .env files for detection. The upload validator still checks all ZIP entries in memory.
+
+A missing-setting check that throws an error or a Prisma reference suggests a required setting. A simple literal fallback suggests an optional one. Other names need review. Public-looking prefixes get a warning. The scanner uses static patterns and can miss aliases, computed names and complex expressions. It reports at most 100 names and flags known gaps. No setting values are needed in the results.
 
 ## Verify
 
