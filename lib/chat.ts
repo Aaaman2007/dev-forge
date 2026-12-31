@@ -79,7 +79,7 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
     if (!ranked.length) return select("AI didn’t choose a fix. Review the checklist.","AI ने बदलाव नहीं चुना। सूची देखें।","AI ne fix nahi chuna. List dekho.");
     return ranked.map((id,i)=> (i+1)+". "+prompts[topics[id]][lang]+" "+respondTopic(topics[id])).join("\n");
   }
-  if (topic==="live") return select("I can’t publish or generate a link yet. Review the checklist, then test your app on a hosting service.","अभी मैं ऐप प्रकाशित या लिंक नहीं बना सकता। सूची जाँचें और होस्टिंग सेवा पर ऐप आज़माएँ।","Abhi main publish ya link generate nahi kar sakta. Checklist dekho aur hosting service par app test karo.");
+  if (topic==="live") return select("I can’t publish from chat. Check your public GitHub project and use Publish on Render below the checklist. Review and approve the version there.","चैट से प्रकाशन नहीं होता। सार्वजनिक GitHub प्रोजेक्ट जाँचें। सूची के नीचे Render पर प्रकाशन की जानकारी देखकर अनुमति दें।","Chat se deploy nahi hoga. Public GitHub project check karo. Checklist ke neeche Render par version dekh kar approve karo.");
   if (topic==="cost") return select("I don’t know the price. Check your hosting service’s pricing page before signing up.","मुझे कीमत नहीं पता। पहले होस्टिंग सेवा के पेज पर कीमत देखें।","Price pata nahi hai. Pehle hosting service ka pricing page dekho.");
   if (topic==="zip") return select("Find the folder with package.json. Make a copy without .env, passwords, keys or node_modules. Right-click the copy, choose Compress and select ZIP. Keep it under 20 MB.",
     "package.json वाले फ़ोल्डर की कॉपी बनाएँ। उससे .env, पासवर्ड, कुंजियाँ और node_modules हटाएँ। कॉपी पर राइट क्लिक करके Compress में ZIP चुनें। आकार 20 MB से कम रखें।",

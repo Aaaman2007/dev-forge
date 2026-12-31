@@ -1,3 +1,4 @@
+import { headCommit, localBrowser, renderConfig } from "../../../lib/render";
 import { githubArchive } from "../../../lib/github";
 import { createHash } from "node:crypto";
 import { validIds } from "../../../lib/fix-types";
@@ -45,7 +46,9 @@ export async function POST(request: Request) {
   let bytes: Buffer | undefined;
   const edits = new Map<string, Buffer>();
   try {
-    const source = repo !== null ? await githubArchive(repo, signal) : request;
+    const enabled=repo && renderConfig() && localBrowser(request);
+    const commit=enabled ? await headCommit(repo,signal).catch(()=>undefined) : undefined;
+    const source = repo !== null ? await githubArchive(repo, signal, commit) : request;
     reader = source.body!.getReader();
     const length = source.headers.get("content-length");
     if (Number(length) > uploadLimit) throw new UploadError("size", 413);
@@ -84,6 +87,7 @@ export async function POST(request: Request) {
     signal.throwIfAborted();
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
+    if (enabled) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
     response.headers.set("X-Launchpad-AI", process.env.LAUNCHPAD_AI === "1" && process.env.OPENAI_API_KEY ? "on" : "off");
     return response;
   } catch (error) {

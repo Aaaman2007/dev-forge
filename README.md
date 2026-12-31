@@ -1,4 +1,4 @@
-# Launchpad · Conversational AI in project chat (Phase 13)
+# Launchpad · Publish a reviewed GitHub version on Render (Phase 14)
 
 ## Quick test
 
@@ -11,6 +11,24 @@ Use Node.js 24. From the project directory run:
 Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
 
 The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+
+## Render setup
+
+This optional feature updates **one existing Render web service** from a public GitHub repository. It does not create a hosting account or service. If you only want to test Launchpad, leave it off. Running `npm test` uses simulated services and does not publish anything.
+
+1. Use a test web service you control, connected to the public project you trust. Check the root folder, build and start commands, private settings, and plan in [Render](https://dashboard.render.com/). Creating a service can itself start a deployment. Review any costs first. Set Auto-Deploy to Off if you want each release to wait for your approval. Launchpad does not change this setting.
+2. Copy the service ID beginning with `srv-` from its dashboard URL. In your [Render account settings](https://dashboard.render.com/u/settings), create a key limited to the intended workspace with permissions to read the service, trigger deployments and read their status. See the [Render API guide](https://render.com/docs/api).
+3. On your laptop, edit the Launchpad project's private `.env.local`. Keep any existing AI settings. Add these lines, replacing the placeholders locally.
+
+       LAUNCHPAD_RENDER=1
+       RENDER_SERVICE_ID=srv-your-service-id
+       RENDER_API_KEY=your-private-key
+
+4. Restart with `npm run dev -- --hostname 127.0.0.1`. Open the local HTTP address it prints. Keep this configuration on your own machine. Never share the key in chat, in GitHub, in a ZIP, or with a client-side variable. Do not enable it on a public server, behind a proxy or through a tunnel. The local browser checks are not multi-user authentication.
+5. In **GitHub**, check the public project homepage. Review any warnings. At the bottom, click **Review deployment** to check which Render destination matches the repository. Stop here for a preview. No publication request has been sent.
+6. Only if you want that exact version online, confirm you trust the code and click **Publish now**. Render will run it with the service's existing settings and access to its configured secrets. It can replace the app currently online. Launchpad never runs the project locally. A downloaded fix stays separate until you commit it to the default branch and check that project again.
+
+The preview expires in ten minutes. Launchpad checks the default branch again before [requesting deployment of the specific commit](https://api-docs.render.com/reference/create-deploy). Leave the tab open. Launchpad checks every eight seconds and shows the Render URL after a matching live status. It does not independently test the site. If status is interrupted, use **Check status** or open the dashboard. If a publish request times out, look in Render before retrying. Refreshing the page or restarting Launchpad can lose tracking and does not stop a remote build.
 
 ## Try project chat
 
@@ -91,7 +109,7 @@ Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder, the co
 
 Run `npm run demo:environment` and upload `demo-environment.zip`. Expect nine steps, including npm start, Node.js 24, PostgreSQL and five settings. Tick a step and switch between English, हिन्दी and Hinglish. The checked steps stay selected without uploading the ZIP again. The names, version settings and start commands stay unchanged.
 
-Each checkbox records your own review in the current tab. Reloading or choosing another ZIP clears progress. A completed checklist does not deploy your app or verify a live link. To check translated recovery instructions, upload a ZIP containing only a text file.
+Each checkbox records your own review in the current tab. Reloading or choosing another ZIP clears progress. A completed checklist does not deploy your app or verify a live link. Publishing is a separate action. To check translated recovery instructions, upload a ZIP containing only a text file.
 
 ## Detection rules
 

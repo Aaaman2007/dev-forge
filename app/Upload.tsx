@@ -1,6 +1,7 @@
 "use client";
 
 import { archiveRequest, repositoryId } from "../lib/repository";
+import Deploy, {type Source} from "./Deploy";
 import ProjectChat from "./ProjectChat";
 import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
@@ -19,6 +20,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
+  const [deployment,setDeployment]=useState<Source>();
   const [project, setProject] = useState<ProjectResult>();
   const [done, setDone] = useState(new Set<number>());
   const [session,setSession] = useState(0);
@@ -50,6 +52,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         if (source && result.project.issues?.length) {
           setOriginal({file:input, source, ai:response.headers.get("x-launchpad-ai") === "on"});
         }
+        setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit")} : undefined);
         setLink("");
         setProject(result.project);
         onReview(true);
@@ -123,6 +126,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             </li>
           ))}
         </ol>
+        <Deploy source={deployment} lang={lang} />
       </section>{chat}</>
     );
   }

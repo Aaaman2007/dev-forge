@@ -1,7 +1,7 @@
 import { UploadError } from "./zip";
 import { repositoryId } from "./repository";
 
-export async function githubArchive(id: string, signal: AbortSignal) {
+export async function githubArchive(id: string, signal: AbortSignal, commit?:string) {
   if (repositoryId("https://github.com/" + id) !== id) throw new UploadError("repoLink");
   const options: RequestInit = {
     signal, redirect:"manual", cache:"no-store", credentials:"omit",
@@ -13,7 +13,7 @@ export async function githubArchive(id: string, signal: AbortSignal) {
     return new UploadError("repoUnavailable", 502);
   }
   try {
-    const info = await fetch("https://api.github.com/repos/" + id + "/zipball", options);
+    const info = await fetch("https://api.github.com/repos/" + id + "/zipball" + (commit ? "/"+commit : ""), options);
     await info.body?.cancel();
     if (info.status !== 302) throw failed(info.status);
     const location = new URL(info.headers.get("location") ?? "");
