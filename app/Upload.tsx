@@ -25,12 +25,17 @@ const flow={
 
 } as const;
 
+type Targets=Record<"vercel"|"railway"|"netlify",string>;
+function targets(response:Response):Targets{
+  const get=(key:string)=>response.headers.get("x-launchpad-"+key)??"";
+  return {vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
+}
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
   const [github, setGithub] = useState(false);
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File>();
-  const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean;direct:boolean}>();
+  const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean;direct:boolean;targets:Targets}>();
   const [corrected,setCorrected]=useState<File>();
   const [download,setDownload]=useState("");
   useEffect(()=>{
@@ -72,7 +77,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       else {
         const source = response.headers.get("x-launchpad-source");
         if (source) {
-          setOriginal({file:input, source,direct:response.headers.get("x-launchpad-direct")==="on", ai:response.headers.get("x-launchpad-ai") === "on"});
+          setOriginal({file:input, source,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on", ai:response.headers.get("x-launchpad-ai") === "on"});
         }
         setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")} : undefined);
         setLink("");
@@ -92,7 +97,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     const {project:checked}=await response.json();
     const source=response.headers.get("x-launchpad-source");
     if(!response.ok || checked?.status!=="found" || !source) throw new Error();
-    setOriginal({file:copy,source,direct:response.headers.get("x-launchpad-direct")==="on",ai:response.headers.get("x-launchpad-ai")==="on"});
+    setOriginal({file:copy,source,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on",ai:response.headers.get("x-launchpad-ai")==="on"});
     setDeployment(undefined);
     setCorrected(copy);
     setProject(checked);
@@ -101,6 +106,10 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setSession(n=>n+1);
   }
 
+  function reset(){
+            setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
+            setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
+  }
   function showReview() {
     setExpanded(true);
     requestAnimationFrame(()=>{
@@ -139,8 +148,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             </li>)}
           </ol>
           <button className="cursor-pointer underline" onClick={()=>{
-            setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
-            setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
+            reset();
           }}>{t(github?"another":"again")}</button>
         </div>
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
@@ -157,7 +165,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
+        </> : original && <Launch fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
         <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}

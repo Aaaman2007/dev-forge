@@ -12,6 +12,7 @@ import { MiB } from "./limits";
 const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
 
 export type ProjectResult = {
+  staticOutput?:string;
   hasBuild?:boolean;
   status: "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
   title: string;
@@ -118,12 +119,14 @@ export class ProjectDetector {
     const environment = environmentReport(sources);
     const prefix = this.root === "." ? "" : this.root + "/";
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
+    const staticDirs=["dist","build","out"].filter(path=>files.has(path+"/index.html"));
     const issues = detectIssues(fields, files, sources, runtime, environment);
     issues.push(...importIssues(fields,files,sources,prefix));
     const fixes = prepareFixes({prefix, fields, files, issues, sources, manifest: this.manifest,
       pin: this.runtime.pin(prefix)}, approval);
     return {
       status: "found", title: "We found a likely Node.js project",
+      ...(staticDirs.length===1?{staticOutput:staticDirs[0]}:{}),
       root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
       environment, runtime,

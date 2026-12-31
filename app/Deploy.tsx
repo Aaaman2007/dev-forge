@@ -1,4 +1,5 @@
 "use client";
+import Timeline,{Live,type Info} from "./Timeline";
 
 import FailureHelp from "./FailureHelp";
 import type { FixId } from "../lib/fix-types";
@@ -41,13 +42,15 @@ type State="preview"|"loading"|"review"|"building"|"paused"|"unverified"|"live"|
 type Action="preview"|"publish"|"status";
 export type Source={repo:string;commit:string|null;create:string|null};
 
-export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:Language;fixes:FixId[];review:()=>void}) {
+export default function Deploy({source,lang,fixes,review,ai,reset}:{ai?:boolean;reset?:()=>void;source?:Source;lang:Language;fixes:FixId[];review:()=>void}) {
   const [state,setState]=useState<State>("preview");
   const creating=!!source?.create;
   const [owner,setOwner]=useState("");
   const [target,setTarget]=useState("");
   const [approved,setApproved]=useState(false);
   const [url,setUrl]=useState("");
+  const [start,begin]=useState(0);
+  const [info,report]=useState<Info>({});
   const ticket=useRef("");
   const pending=useRef(false);
   const t=(key:keyof typeof copy)=>copy[key][lang];
@@ -57,15 +60,17 @@ export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:L
     pending.current=true;
     if (action!=="status") setState("loading");
     try {
-      const headers:Record<string,string>={"x-launchpad-action":action};
+      const headers:Record<string,string>={"x-launchpad-action":action,"x-launchpad-dashboard":"1"};
       if (action==="preview") {
         headers["x-launchpad-github"]=source.repo;
         headers["x-launchpad-commit"]=source.commit;
         if (source.create) headers["x-launchpad-create"]=source.create;
       } else headers["x-launchpad-ticket"]=ticket.current;
+      if(action==="publish"){begin(Date.now());report({});}
       if (action==="publish") headers["x-launchpad-confirm"]=source.create?"create-free-public":"publish-publicly";
       const r=await fetch("/api/deploy",{method:"POST",headers});
       const data=await r.json();
+      if(action!=="preview") report(prev=>({...prev,...data,logs:[...new Set<string>([...(prev.logs??[]),...(data.logs??[])])]}));
       if (data.state==="review") {
         ticket.current=data.token;
         setTarget(data.target);
@@ -108,7 +113,11 @@ export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:L
           <button disabled={!approved} className={button} onClick={()=>run("publish")}>{t(creating?"createNow":"publish")}</button>
         </>}
         {(state==="paused" || state==="unverified") && <button className={button} onClick={()=>run("status")}>{t("retry")}</button>}
-        {state==="live" && <a className="mt-2 block break-all font-semibold text-blue-700 underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>}
+        {start>0 && info.id && <Timeline host="render" id={info.id} name={source.repo} start={start} state={state==="live"?"verified":state} ai={ai} lang={lang}
+          info={info} cause={info.logs?.find(l=>l.startsWith("error-"))?.slice(6) as Info["cause"]}
+          retry={()=>{setApproved(false);setState("preview");report({});if(fixes.length)review();else reset?.();}}/>}
+        {state==="failed" && <button className={button} onClick={()=>{setApproved(false);report({});setState("preview");}}>{["Retry with approval","फिर कोशिश करें","Retry karo"][lang]}</button>}
+        {state==="live" && <Live url={url} lang={lang}/>}
         {state!=="preview" && <a className="mt-3 inline-block text-blue-700 underline" href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">{t("dashboard")}</a>}
       </>}
     <FailureHelp key={state==="failed"?"failed":"manual"} lang={lang} ticket={state==="failed"?ticket.current:undefined} fixes={fixes} review={review} />

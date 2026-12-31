@@ -1,3 +1,4 @@
+import {remedies} from "../../../lib/diagnosis";
 import { uploadBudget } from "../../../lib/admission";
 import { decodeContext } from "../../../lib/conversation";
 import { sensitiveLabel } from "../../../lib/privacy";
@@ -29,7 +30,11 @@ export async function POST(request:Request) {
   if (!configured()) return reply(503);
   if ((request.body && request.headers.get("content-length")!=="0") ||
       request.headers.get("sec-fetch-site")==="cross-site") return reply(400);
-  const safe=decodeContext(request.headers.get("x-launchpad-chat"));
+  const cause=request.headers.get("x-launchpad-failure")??"";
+  const lang=request.headers.get("x-launchpad-language")??"";
+  const safe=Object.hasOwn(remedies,cause) && /^[012]$/.test(lang)
+    ? {language:["English","Hindi","Hinglish"][Number(lang)],current:{topic:"Explain a possible deployment failure and one safe fix",category:cause}}
+    : decodeContext(request.headers.get("x-launchpad-chat"));
   if (!safe) return reply(400);
   if (!admit(performance.now())) return reply(429);
   try {

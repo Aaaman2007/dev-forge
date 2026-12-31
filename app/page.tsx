@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Upload from "./Upload";
+import Hosting from "./Hosting";
 import { languages, messages, type Language } from "../lib/messages";
 
 function PaperPlane() {
@@ -36,6 +37,7 @@ export default function Home() {
           </svg>
           Launchpad
         </span>
+        <Hosting lang={lang}/>
         <div role="group" aria-label={t("language")} className="flex rounded-full border border-blue-100 bg-white p-1 text-sm shadow-sm">
           {languages.map((label, i) => (
             <button key={label} lang={["en","hi","hi-Latn"][i]} aria-pressed={lang === i}

@@ -1,5 +1,6 @@
 import { reachable } from "../../../lib/publish";
-import { diagnoseFailure } from "../../../lib/render-logs";
+import {provider} from "../../../lib/hosting";
+import { buildEvents, diagnoseFailure } from "../../../lib/render-logs";
 import { randomUUID } from "node:crypto";
 import { createService, scanProof, serviceName, headCommit, localBrowser, render, renderConfig, service } from "../../../lib/render";
 import { repositoryId } from "../../../lib/repository";
@@ -10,7 +11,7 @@ type Job = {owner?:string; serviceId?:string; repo:string; commit:string; url:st
 const jobs=new Map<string,Job>();
 const admit=uploadBudget(12);
 const polls=uploadBudget(60);
-function reply(state:string,status=200,details:Record<string,string>={}) {
+function reply(state:string,status=200,details:object={}) {
   return Response.json({state,...details},{status,headers:{"Cache-Control":"no-store"}});
 }
 
@@ -24,6 +25,19 @@ export async function POST(request:Request) {
   for (const [key,job] of jobs) if (job.expires<=now) jobs.delete(key);
   if (!(action==="status"?polls:admit)(now)) return reply("limit",429);
   try {
+    const detailed=request.headers.get("x-launchpad-dashboard")==="1";
+    if(action==="cancel" || action==="rollback"){
+      const id=request.headers.get("x-launchpad-id");
+      if(!id || !/^dep-[a-z0-9]+$/.test(id) || request.headers.get("x-launchpad-confirm")!==action+"-"+id) return reply("invalid",400);
+      const job=[...jobs.values()].find(j=>j.id===id && j.owner===config.owner);
+      const serviceId=config.id??job?.serviceId;
+      if(!serviceId || (action==="rollback" && !config.id)) return reply("invalid",400);
+      const d=await render("/deploys/"+id,signal,undefined,serviceId);
+      if(d.id!==id || action==="rollback" && !["deactivated","live"].includes(d.status)) return reply("invalid",400);
+      const path="/services/"+serviceId+(action==="cancel"?"/deploys/"+id+"/cancel":"/rollback");
+      const response=await provider("render",path,signal,"POST",action==="rollback"?JSON.stringify({deployId:id}):undefined);
+      return reply(response.ok?"requested":"paused");
+    }
     if (action==="preview") {
       const repo=request.headers.get("x-launchpad-github");
       const commit=request.headers.get("x-launchpad-commit");
@@ -64,7 +78,7 @@ export async function POST(request:Request) {
         if (typeof deploy.id!=="string" || !/^dep-[a-z0-9]+$/.test(deploy.id)) return reply("uncertain",502);
         job.id=deploy.id;
         job.expires=Date.now()+60*60_000;
-        return reply("building");
+        return reply("building",200,detailed?{id:job.id}:{});
       } catch { return reply("uncertain",502); }
     }
     if ((action!=="status" && action!=="diagnose") || !job.id) return reply("invalid",400);
@@ -77,16 +91,18 @@ export async function POST(request:Request) {
       if (!failed || deploy.commit?.id!==job.commit) return reply("unavailable",409);
       return reply("failed",200,{cause:await diagnoseFailure(job.serviceId,deploy,signal)});
     }
+    const detail=detailed?{phase:deploy.status==="build_in_progress"?"BUILDING":deploy.status==="update_in_progress"?"DEPLOYING":deploy.status.toUpperCase(),
+      logs:await buildEvents(job.serviceId,deploy,AbortSignal.any([signal,AbortSignal.timeout(3000)])),rollback:!!config.id}:{};
     if (deploy.status==="live") {
       if (deploy.commit?.id!==job.commit || await service(job.repo,signal,job.serviceId)!==job.url)
         return reply("mismatch",409);
-      if (!await reachable(job.url,signal)) return reply("unverified");
-      return reply("live",200,{url:job.url});
+      if (!await reachable(job.url,signal)) return reply("unverified",200,detail);
+      return reply("live",200,{url:job.url,...detail});
     }
     if (failed)
-      return reply("failed");
+      return reply("failed",200,detail);
     if (["created","queued","build_in_progress","update_in_progress","pre_deploy_in_progress"].includes(deploy.status))
-      return reply("building");
+      return reply("building",200,detail);
     return reply("paused");
   } catch { return reply(action==="status"?"paused":"unavailable",502); }
 }

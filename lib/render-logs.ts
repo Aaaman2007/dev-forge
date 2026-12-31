@@ -1,3 +1,4 @@
+import {events} from "./hosting";
 import { diagnose, type Cause } from "./diagnosis";
 import { render, renderConfig } from "./render";
 
@@ -27,16 +28,24 @@ async function messages(response:Response) {
 
 type Failure={status:string;startedAt?:string;finishedAt?:string;buildId?:string};
 export async function diagnoseFailure(id:string,deploy:Failure,signal:AbortSignal):Promise<Cause> {
-  if (["canceled","deactivated"].includes(deploy.status)) return "stopped";
+  const text=await readLogs(id,deploy,signal);
+  return text===undefined?"unavailable":text===null?"stopped":diagnose(text);
+}
+export async function buildEvents(id:string,deploy:Failure,signal:AbortSignal){
+  const text=await readLogs(id,{...deploy,status:"build_failed",finishedAt:deploy.finishedAt??new Date().toISOString()},signal);
+  return events(text?.split("\n")??[]);
+}
+async function readLogs(id:string,deploy:Failure,signal:AbortSignal) {
+  if (["canceled","deactivated"].includes(deploy.status)) return null;
   const start=Date.parse(deploy.startedAt??"");
   const end=Date.parse(deploy.finishedAt??"");
   const config=renderConfig();
   if (!config || !Number.isFinite(start) || !Number.isFinite(end) || end<=start || end-start>86400000)
-    return "unavailable";
+    return undefined;
   try {
     const data=await render("",signal,undefined,id);
     if (data.id!==id || typeof data.ownerId!=="string" || !/^[a-z]+-[a-z0-9]+$/.test(data.ownerId) ||
-        (config.owner && data.ownerId!==config.owner)) return "unavailable";
+        (config.owner && data.ownerId!==config.owner)) return undefined;
     const query=new URLSearchParams({resource:id,ownerId:data.ownerId,startTime:new Date(start).toISOString(),
       endTime:new Date(end).toISOString(),limit:"100",direction:"backward",
       type:deploy.status==="build_failed"?"build":"app"});
@@ -45,6 +54,6 @@ export async function diagnoseFailure(id:string,deploy:Failure,signal:AbortSigna
     const response=await fetch("https://api.render.com/v1/logs?"+query,{
       signal,redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+config.key},
     });
-    return diagnose(await messages(response));
-  } catch {return "unavailable";}
+    return messages(response).catch(()=>undefined);
+  } catch {return undefined;}
 }

@@ -1,3 +1,4 @@
+import {configured} from "../../../lib/hosting";
 import { directEnabled, launch } from "../../../lib/publish";
 import { canCreate, scanProof, headCommit, localBrowser, renderConfig } from "../../../lib/render";
 import { githubArchive } from "../../../lib/github";
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
   let bytes: Buffer | undefined;
   const edits = new Map<string, Buffer>();
   try {
-    const enabled=repo && renderConfig() && localBrowser(request);
+    const enabled=repo && (renderConfig() || configured("railway")) && localBrowser(request);
     const commit=enabled ? await headCommit(repo,signal).catch(()=>undefined) : undefined;
     const source = repo !== null ? await githubArchive(repo, signal, commit) : request;
     reader = source.body!.getReader();
@@ -88,12 +89,17 @@ export async function POST(request: Request) {
     signal.throwIfAborted();
     if (request.headers.has("x-launchpad-launch")) {
       if (request.headers.get("x-launchpad-source")!==digest) return fail(409,"changed");
-      return await launch(request,input,project,signal);
+      return await launch(request,input,project,signal,commit);
     }
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
     if(directEnabled(request)) response.headers.set("X-Launchpad-Direct","on");
-    if (enabled) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
+    if(localBrowser(request)){
+      if(project.staticOutput && configured("netlify")) response.headers.set("X-Launchpad-Netlify",process.env.NETLIFY_SITE_ID!);
+      if(commit && configured("railway")) response.headers.set("X-Launchpad-Railway",process.env.RAILWAY_SERVICE_ID!+"."+process.env.RAILWAY_ENVIRONMENT_ID);
+      if(directEnabled(request) && process.env.VERCEL_PROJECT_ID) response.headers.set("X-Launchpad-Project",process.env.VERCEL_PROJECT_ID);
+    }
+    if (enabled && renderConfig()) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
     if (repo && commit && renderConfig()?.owner) {
       const proof=canCreate(project) && scanProof(repo,commit);
       response.headers.set("X-Launchpad-Create",proof || "unsupported");

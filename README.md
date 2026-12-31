@@ -1,4 +1,4 @@
-# Launchpad · Upload, repair and deploy (Phase 17)
+# Launchpad · Upload, repair and deploy (Phase 18)
 
 ## Try the complete workflow without publishing
 
@@ -15,6 +15,30 @@ Use Node.js 24. From the project folder run
 
 The example still needs a private SESSION_SECRET to run. A blank example file documents the name only. Simulation checks packaging, not runtime success. No AI or hosting key is required. Leave optional AI off to avoid model usage.
 
+## Hosting accounts and live status
+
+This version is for one developer running Launchpad on 127.0.0.1. **Connect Hosting Account** checks the API credentials you configure on the server in `.env.local`. Restart the server after changes. Do not commit the file. No hosting key belongs in a ZIP, browser form or chat. Connection checks are read-only. A verified account or service can still lack deployment permissions.
+
+| Provider | What gets sent | Required settings |
+| --- | --- | --- |
+| Vercel (primary) | Reviewed app files from a ZIP, corrected copy or public GitHub project | See Direct hosting below |
+| Render | Original public GitHub commit, using an existing service or separately confirmed new service | See Render setup below |
+| Railway | Original public GitHub commit on the matching existing root service and environment | LAUNCHPAD_RAILWAY=1, RAILWAY_API_TOKEN (bearer account or workspace token), RAILWAY_SERVICE_ID, RAILWAY_ENVIRONMENT_ID |
+| Netlify | Files from exactly one prebuilt dist, out or build folder containing index.html, replacing the existing site | LAUNCHPAD_NETLIFY=1, NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID |
+
+Put each setting on its own line as NAME=value. Use a dedicated test target with minimal access. Make sure the code is trustworthy and can safely access the target's existing settings. Disable automatic releases separately if the provider is linked to GitHub. Confirm that prebuilt assets match your reviewed source and contain no secrets. Launchpad never rebuilds uploaded files locally.
+
+**Deploy My App** opens the simulation by default. Select a configured provider, enable real hosting, read the destination and cost warning, then approve only if you intend to publish. Render has its own review panel under the original GitHub analysis. Recommendations use detected server needs, static output and configured destinations. They cannot guarantee compatibility. Public USD examples checked 31 December 2026 are linked to [Vercel](https://vercel.com/pricing), [Render](https://render.com/pricing), [Railway](https://railway.com/pricing) and [Netlify](https://www.netlify.com/pricing/). Check current terms, quotas and potential charges before approval. Account balances and final costs are unknown.
+
+### Reading the dashboard
+
+- Keep the tab open. Polls run about every 5 seconds for direct deployments and every 8 seconds for Render. Elapsed time starts at submission. Some providers combine steps or omit them. Unreported stages are left unknown. A paused check does not stop a deployment.
+- Only recognized build events and error categories appear. Raw provider logs stay on the server. Static uploads have no remote build logs. Optional **Explain with AI** sends only a fixed category and language, and can consume API credit. Use **Fix and Redeploy** to review supported edits or upload a manually corrected project. Retry requires approval again.
+- After a ready status, Launchpad checks for a nonempty successful response from a supported public provider hostname without following redirects. Private pages, custom domains and missing provider URLs may stay unverified. Open the verified link to test sign-in, data and other features yourself. QR codes are generated locally.
+- History keeps the last 20 real deployment records in this browser, including project names, IDs, start times and last seen statuses. Use **Clear local history** on shared devices. No credentials or logs are saved there. Closing the tab stops polling. History is local and does not import older external versions.
+- Cancel and rollback require separate confirmation. Rollback uses the saved deployment ID and rechecks the configured destination. Use a fixed Vercel project or Render service for rollback. Railway checks rollback eligibility and Netlify restores a ready deploy on the same site. A request acknowledgement does not prove completion. Check the provider before retrying an uncertain action.
+- Run `npm test`, `npm run typecheck` and `npm run build` locally. Provider tests use mocked responses. No hosting key or paid resource is required.
+
 ## Direct hosting
 
 An optional [Vercel file deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment) can publish the exact reviewed ZIP or GitHub snapshot without a manual GitHub upload. A corrected GitHub project follows the ZIP path so the original repository stays unchanged. The unedited public GitHub flow can also use Render.
@@ -26,11 +50,11 @@ For testing only, leave real hosting off. To enable it later on a private laptop
     # Optional if targeting a team
     VERCEL_TEAM_ID=your-team-id
 
-Never expose this server publicly or through a tunnel. Local browser checks are not multi-user authentication. A real publication requires selecting **Real hosting on Vercel**, confirming the code and possible charges, and clicking **Publish publicly now**. Each submission requests a new production project. Check the dashboard before retrying an interrupted request.
+Never expose this server publicly or through a tunnel. Local browser checks are not multi-user authentication. A real publication requires selecting **Real hosting on Vercel**, confirming the code and possible charges, and clicking **Publish publicly now**. Without VERCEL_PROJECT_ID each submission requests a new production project. Set VERCEL_PROJECT_ID to a dedicated existing project ID beginning with prj_ to update it and enable rollback. Check the dashboard before retrying an interrupted request.
 
 Only publish trusted projects you have inspected. Launchpad excludes common private files, local credentials, dependencies and generated directories from direct hosting. It cannot detect every secret inside source or assets. Remove all secrets before uploading. A remote host can run install and build scripts. Direct packaging accepts one app folder with up to 1,000 files and 12 MiB of included data. Provider limits may differ.
 
-The preview shows detected project commands. Vercel detects the framework and entry point and receives a supported exact Node major when recognized. A custom server or build may require provider-specific configuration. Direct hosting does not provision databases or private settings. Detected required private settings block real direct publishing. Use an appropriately configured existing service for these projects.
+The preview shows detected project commands. Vercel detects the framework and entry point and receives a supported exact Node major when recognized. A custom server or build may require provider-specific configuration. Direct hosting does not provision databases or private settings. Detected required private settings block creation of a new Vercel project. Use an appropriately configured existing service for these projects.
 
 A live link is shown only when the provider reports readiness and the public homepage answers an unauthenticated GET with a successful status. Redirects and protected pages remain unverified. This is a homepage check, not a test of every feature. Use **Check status** to retry verification without starting a second deployment.
 
