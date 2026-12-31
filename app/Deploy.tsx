@@ -1,5 +1,7 @@
 "use client";
 
+import FailureHelp from "./FailureHelp";
+import type { FixId } from "../lib/fix-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "../lib/messages";
 
@@ -38,7 +40,7 @@ type State="preview"|"loading"|"review"|"building"|"paused"|"live"|"failed"|"cha
 type Action="preview"|"publish"|"status";
 export type Source={repo:string;commit:string|null;create:string|null};
 
-export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
+export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:Language;fixes:FixId[];review:()=>void}) {
   const [state,setState]=useState<State>("preview");
   const creating=!!source?.create;
   const [owner,setOwner]=useState("");
@@ -83,7 +85,7 @@ export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
   },[state,run]);
 
   const guide=<a className="text-blue-700 underline" target="_blank" rel="noopener noreferrer"
-    href="https://github.com/Aaaman2007/dev-forge/blob/phase-15-create-service/README.md#render-setup">{t("guide")}</a>;
+    href="https://github.com/Aaaman2007/dev-forge/blob/phase-16-diagnosis/README.md#render-setup">{t("guide")}</a>;
   const button="mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600";
   return <section className="mt-5 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
     <h2 className="text-base font-bold">{t("title")}</h2>
@@ -108,5 +110,6 @@ export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
         {state==="live" && <a className="mt-2 block break-all font-semibold text-blue-700 underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>}
         {state!=="preview" && <a className="mt-3 inline-block text-blue-700 underline" href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">{t("dashboard")}</a>}
       </>}
+    <FailureHelp key={state==="failed"?"failed":"manual"} lang={lang} ticket={state==="failed"?ticket.current:undefined} fixes={fixes} review={review} />
   </section>;
 }

@@ -2,6 +2,7 @@
 
 import { archiveRequest, repositoryId } from "../lib/repository";
 import Deploy, {type Source} from "./Deploy";
+import FailureHelp from "./FailureHelp";
 import ProjectChat from "./ProjectChat";
 import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
@@ -65,18 +66,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     }
   }
 
-  const steps = project ? reviewSteps(project,lang) : [];
-  const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
-    count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
-    error={error && problems[error][lang]}
-    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={upload}
-    review={()=>{
+  function showReview() {
       setExpanded(true);
       requestAnimationFrame(()=>{
         review.current?.focus({preventScroll:true});
         review.current?.scrollIntoView({block:"start"});
       });
-    }} />;
+  }
+  const steps = project ? reviewSteps(project,lang) : [];
+  const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
+    count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
+    error={error && problems[error][lang]}
+    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={upload}
+    review={showReview} />;
   if (project) {
     const flagged = project.issues?.length ?? 0;
     return (<>
@@ -126,7 +128,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             </li>
           ))}
         </ol>
-        <Deploy source={deployment} lang={lang} />
+        <Deploy source={deployment} lang={lang} fixes={(project.fixes??[]).map(f=>f.id)} review={showReview} />
       </section>{chat}</>
     );
   }
@@ -170,6 +172,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       </button>
       </>}
       {error && <p role="alert" className="mt-4 text-sm text-red-800">{problems[error][lang]}</p>}
+      <FailureHelp lang={lang} />
     </section>{chat}</>
   );
 }

@@ -1,3 +1,4 @@
+import { diagnoseFailure } from "../../../lib/render-logs";
 import { randomUUID } from "node:crypto";
 import { createService, scanProof, serviceName, headCommit, localBrowser, render, renderConfig, service } from "../../../lib/render";
 import { repositoryId } from "../../../lib/repository";
@@ -65,17 +66,22 @@ export async function POST(request:Request) {
         return reply("building");
       } catch { return reply("uncertain",502); }
     }
-    if (action!=="status" || !job.id) return reply("invalid",400);
-    if (!job.serviceId || job.owner!==config.owner) return reply("mismatch",409);
+    if ((action!=="status" && action!=="diagnose") || !job.id) return reply("invalid",400);
+    if (!job.serviceId || job.owner!==config.owner || (!job.owner && job.serviceId!==config.id)) return reply("mismatch",409);
     const deploy=await render("/deploys/"+job.id,signal,undefined,job.serviceId);
     if (deploy.id!==job.id || (deploy.commit?.id && deploy.commit.id!==job.commit))
       return reply("mismatch",409);
+    const failed=["build_failed","update_failed","pre_deploy_failed","canceled","deactivated","failed"].includes(deploy.status);
+    if (action==="diagnose") {
+      if (!failed || deploy.commit?.id!==job.commit) return reply("unavailable",409);
+      return reply("failed",200,{cause:await diagnoseFailure(job.serviceId,deploy,signal)});
+    }
     if (deploy.status==="live") {
       if (deploy.commit?.id!==job.commit || await service(job.repo,signal,job.serviceId)!==job.url)
         return reply("mismatch",409);
       return reply("live",200,{url:job.url});
     }
-    if (["build_failed","update_failed","pre_deploy_failed","canceled","deactivated","failed"].includes(deploy.status))
+    if (failed)
       return reply("failed");
     if (["created","queued","build_in_progress","update_in_progress","pre_deploy_in_progress"].includes(deploy.status))
       return reply("building");

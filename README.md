@@ -1,4 +1,4 @@
-# Launchpad · Create a Render web service from GitHub (Phase 15)
+# Launchpad · Diagnose a failed deployment (Phase 16)
 
 ## Quick test
 
@@ -11,6 +11,22 @@ Use Node.js 24. From the project directory run:
 Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
 
 The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+
+## Test failure diagnosis without deploying
+
+Open **Explain a deployment error** below the upload button. Copy this sample and paste it in the error field.
+
+    npm error Missing script: "start"
+
+Expect a suggestion to check the start script in package.json. The field stays blank because the paste is classified immediately in the browser. Try **No open ports detected** for a network warning or **Exited with status 1** for an uncertain result. Switch languages to translate the result. No Render account, upload or AI key is needed. Remove credentials before copying any real error.
+
+For a repair example, upload demo-issues.zip and paste **No open ports detected** under **Publish on Render**. Click **Review matching fixes**. Review the original suggestions, select only the changes you want and approve a separate download. Check the copy and update GitHub yourself before publishing again. Diagnosis never changes files, service settings or a running deployment.
+
+## Check logs after a failed deployment
+
+When a deployment tracked in this tab fails, click **Check Render logs**. Your private Render key needs permission to read logs. Launchpad checks that the deployment failed and matches the reviewed version. It requests up to 100 recent build or app log entries from that service during the deployment, with a 512 KiB response limit. A build filter is added when available. Overlapping activity can produce unrelated messages. The result is a possible explanation, not proof of the cause.
+
+Only a fixed category is returned to the browser. Raw Render logs are processed in memory and never sent to AI or saved by Launchpad. If access fails, the tracking session has ended or there is no useful match, use the local paste option. It recognizes common start, build, folder, Node.js, package, lockfile, port, configuration, database, memory and compilation errors.
 
 ## Render setup
 
