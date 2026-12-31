@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { makeTurn, prompts, respond, topicFor, type Topic, type Turn } from "../lib/chat";
+import { makeTurn, prompts, respond, topicFor, type Topic } from "../lib/chat";
+import { context, interpret, styles, type Exchange, type Style } from "../lib/conversation";
 import { messages, type Language } from "../lib/messages";
 import type { ProjectResult } from "../lib/project";
 import { rankFixes } from "../lib/rank";
 
 const labels = {
+  mode:["AI replies","AI के जवाब","AI replies"],
+  local:["Local chat · AI isn’t configured","स्थानीय चैट · AI सेट नहीं है","Local chat · AI setup nahi hai"],
+  consent:["OpenAI receives the last few AI topics, language and scan labels. No raw questions or files. Charges may apply.",
+    "OpenAI को हाल के AI सवालों के विषय, भाषा और जाँच के संकेत मिलते हैं। मूल सवाल और फ़ाइलें नहीं जातीं। शुल्क लग सकता है।",
+    "OpenAI ko recent AI topics, language aur scan labels milte hain. Original questions aur files nahi jaate. Charge lag sakta hai."],
+  fallback:["AI unavailable · Local answer","AI उपलब्ध नहीं · स्थानीय जवाब","AI unavailable · Local jawab"],
+  thinking:["Writing a reply…","जवाब लिख रहे हैं…","Jawab likh raha hoon…"],
   minimize:["Minimize chat","चैट छोटी करें","Chat minimize karo"],
   welcome:["Ask me about getting online, or check a Node.js ZIP here.","ऑनलाइन जाने के बारे में पूछें या यहाँ Node.js की ZIP जाँचें।","Online jaane ke baare mein pucho ya yahan Node.js ZIP check karo."],
   ready:["Project checked. Ask about your results.","प्रोजेक्ट की जाँच पूरी हुई। नतीजों के बारे में पूछें।","Project check ho gaya. Results ke baare mein pucho."],
@@ -37,8 +45,18 @@ export default function ProjectChat({project,lang,done,count,ai,file,uploading,c
     requestAnimationFrame(()=>launcher.current?.focus({preventScroll:true}));
   }
   useEffect(()=>{ if (open) panel.current?.focus({preventScroll:true}); },[open]);
+  const [available,setAvailable] = useState<boolean>();
+  const [useAI,setUseAI] = useState(false);
+  useEffect(()=>{
+    if (!open || available!==undefined) return;
+    const controller=new AbortController();
+    fetch("/api/chat",{signal:controller.signal,cache:"no-store"})
+      .then(r=>r.json()).then(data=>{if(!controller.signal.aborted) setAvailable(data.enabled===true);})
+      .catch(()=>{if(!controller.signal.aborted) setAvailable(false);});
+    return ()=>controller.abort();
+  },[open,available]);
   const [draft,setDraft] = useState("");
-  const [history,setHistory] = useState<(Turn & {before?:boolean})[]>([]);
+  const [history,setHistory] = useState<Exchange[]>([]);
   const [busy,setBusy] = useState(false);
   const content = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -48,15 +66,39 @@ export default function ProjectChat({project,lang,done,count,ai,file,uploading,c
   useEffect(()=>{
     if (content.current) content.current.scrollTop=0;
     if (log.current) log.current.scrollTop=log.current.scrollHeight;
-  },[history,lang,open,project]);
+  },[history,lang,open,project,busy]);
 
-  function append(turn:Turn) {
+  function append(turn:Exchange) {
     setHistory(old=>[...old.slice(-11),{...turn,before:!project}]);
   }
 
-  function ask(topic:Topic) {
-    append(makeTurn(topic,done,count,history.at(-1)?.before ? undefined : history.at(-1)));
+  const last=history.at(-1);
+  const previous=last && !!last.before===!project ? last : undefined;
+  async function ask(topic:Topic,style:Style="answer") {
+    if (pending.current) return;
+    const turn=makeTurn(topic,done,count,previous);
     setDraft("");
+    if (!useAI || !available || topic==="cost" || topic==="help" || topic==="ai" ||
+        (turn.index!==undefined && project && turn.index>=count)) {
+      append(turn);
+      return;
+    }
+    const controller=new AbortController();
+    pending.current=controller;
+    setBusy(true);
+    try {
+      const r=await fetch("/api/chat",{method:"POST",signal:controller.signal,
+        headers:{"x-launchpad-chat":context(project,lang,history,{...turn,style})}});
+      if (!r.ok) throw new Error();
+      const {answer}=await r.json();
+      if (typeof answer!=="string" || !answer.trim()) throw new Error();
+      if (!controller.signal.aborted) append({...turn,style,answer});
+    } catch {
+      if (!controller.signal.aborted) append({...turn,fallback:true});
+    } finally {
+      pending.current=null;
+      setBusy(false);
+    }
   }
 
   async function prioritize() {
@@ -94,12 +136,27 @@ export default function ProjectChat({project,lang,done,count,ai,file,uploading,c
     <div ref={content} className="overflow-y-auto overscroll-contain p-4">
     <p className="font-semibold text-slate-900">{t(project?"ready":"welcome")}</p>
     <p className="mt-1 leading-relaxed text-slate-600">{t("note")}</p>
+    {available ? <div className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-slate-700">
+      <button role="switch" aria-checked={useAI} disabled={busy} onClick={()=>setUseAI(!useAI)}
+        className="mb-1 flex w-full cursor-pointer items-center justify-between text-sm font-semibold text-blue-900">
+        {t("mode")}
+        <span className={`flex w-10 rounded-full p-1 ${useAI?"justify-end bg-blue-600":"bg-slate-400"}`}>
+          <span className="size-4 rounded-full bg-white"/>
+        </span>
+      </button>{t("consent")}
+    </div> : available===false && <p className="mt-1 text-xs text-slate-500">{t("local")}</p>}
     <div ref={log} role="log" aria-live="polite" className="max-h-72 space-y-3 overflow-y-auto [overflow-wrap:anywhere]">
       {history.map((turn,i)=><div key={i} className="pt-3">
-        <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-blue-600 px-3 py-2 text-white">{prompts[turn.topic][lang]}</p>
-        <p className="mt-2 w-fit max-w-[95%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 leading-relaxed">{respond(turn.before ? undefined : project,turn,lang)}</p>
+        <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-blue-600 px-3 py-2 text-white">{prompts[turn.topic][lang]}{turn.style && turn.style!=="answer" && " · "+styles[turn.style][lang]}</p>
+        <p className="mt-2 w-fit max-w-[95%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 leading-relaxed">{turn.fallback && <strong className="block">{t("fallback")}</strong>}{turn.answer && <strong className="block text-blue-700">AI</strong>}{turn.answer ?? respond(turn.before ? undefined : project,turn,lang)}</p>
       </div>)}
+      {busy && <p className="mt-2 text-blue-700">{t("thinking")}</p>}
     </div>
+    {useAI && previous?.answer && <div className="mt-2 flex flex-wrap gap-3">
+      {(["why","simpler","example"] as const).map(style=>
+        <button key={style} disabled={busy} className="cursor-pointer font-semibold text-blue-700 hover:underline"
+          onClick={()=>ask(previous.topic,style)}>{styles[style][lang]}</button>)}
+    </div>}
     <div className="mt-3 flex flex-wrap gap-2">
       {(project ? [history.some(item=>!item.before) ? "next" : "first","db","fix","live"] as const : ["zip","github","privacy"] as const).map(topic=>
         <button key={topic} disabled={busy} onClick={()=>ask(topic)}
@@ -130,7 +187,10 @@ export default function ProjectChat({project,lang,done,count,ai,file,uploading,c
     </div>
     <form className="flex shrink-0 gap-2 border-t border-slate-100 p-3" autoComplete="off" onSubmit={e=>{
       e.preventDefault();
-      if (draft.trim() && !busy) ask(topicFor(draft));
+      if (draft.trim() && !busy) {
+        const intent=useAI ? interpret(draft,previous) : {topic:topicFor(draft),style:undefined};
+        void ask(intent.topic,intent.style);
+      }
     }}>
       <input className="min-w-0 flex-1 rounded-xl border border-slate-300 p-3 text-base focus:outline-blue-600"
         aria-label={t(project?"ask":"before")} placeholder={t(project?"ask":"before")} value={draft} maxLength={300}

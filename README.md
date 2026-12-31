@@ -1,4 +1,4 @@
-# Launchpad · Floating project chat (Phase 12.1)
+# Launchpad · Conversational AI in project chat (Phase 13)
 
 ## Quick test
 
@@ -16,25 +16,33 @@ The example is a scanner fixture. Its session secret is still blank and the host
 
 Click the blue **Project chat** button at the bottom right of the homepage. Ask how to make a ZIP, use GitHub or keep credentials private. Choose **Choose ZIP** inside chat and confirm with **Upload and check ZIP**. You can also use the regular ZIP or GitHub form. Press the minus button or Escape to minimize chat. Reopen it to continue in the same tab.
 
-After analysis, use **Open fix review** in chat to inspect available changes. Chat cannot approve or apply edits. If no automatic edits are available, use the checklist. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate the conversation. **Clear chat**, checking another project or refreshing the page clears the conversation.
+After analysis, use **Open fix review** in chat to inspect available changes. Chat cannot approve or apply edits. If no automatic edits are available, use the checklist. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate local replies and choose the language of future AI replies. Existing AI replies keep their original language. **Clear chat**, checking another project or refreshing the page clears the conversation.
 
 The chat uses local topic matching and the original scan. It recognizes common questions about startup, Node.js, port, host, build, settings, database, fixes, cost and publishing. It can misunderstand a question. The question bubble shows the recognized topic so you can check. It keeps up to 12 turns in the tab. Never enter secrets. Free text is neither stored in the transcript nor sent to a model. The chat cannot run, edit or publish an app. Use the separate review and approval controls for changes.
 
-When optional AI is enabled and fixes are available, **Ask AI to prioritize fixes** sends only supported fix categories for ranking. The chat explains those choices locally. This is the only AI action in chat. An unavailable service does not prevent local questions.
+When optional AI is enabled and fixes are available, **Ask AI to prioritize fixes** sends only supported fix categories for ranking. The chat explains those choices locally. An unavailable service does not prevent local questions.
 
 ## Check a public GitHub project
 
 Start the app as above. Choose **GitHub**, paste a public project homepage such as https://github.com/Aaaman2007/dev-forge and click **Check GitHub project**. Expect a readiness checklist for the default branch. If the project has supported fixes, review them and approve a separate ZIP download. Nothing is written to GitHub or deployed. Private projects, specific branches and individual file links are unsupported. Use a ZIP with secrets removed for private projects.
 
-The browser sends an owner and repository name in the X-Launchpad-GitHub header on a bodyless POST to /api/upload. The server requests the public ZIP via api.github.com and accepts one redirect to codeload.github.com for that repository. No access token is needed. GitHub may limit downloads. The same time, size, path and concurrency checks apply as for uploads. Approval fetches the archive again and requires an identical digest. If it changed, review the project again. The optional AI feature receives only predefined change categories.
+The browser sends an owner and repository name in the X-Launchpad-GitHub header on a bodyless POST to /api/upload. The server requests the public ZIP via api.github.com and accepts one redirect to codeload.github.com for that repository. No access token is needed. GitHub may limit downloads. The same time, size, path and concurrency checks apply as for uploads. Approval fetches the archive again and requires an identical digest. If it changed, review the project again. AI receives only predefined labels, never the repository link or archive.
 
 ## Optional AI plan
 
 Local fixes work without a key. To test AI suggestions privately, create **.env.local** at the project root, set **LAUNCHPAD_AI=1** and set **OPENAI_API_KEY** to your own server-side API key. Keep this file out of Git and ZIPs. Restart Next.js on your laptop with `npm run dev -- --hostname 127.0.0.1`. Never put your key in the browser or in a NEXT_PUBLIC_ variable.
 
+### Test AI replies
+
+Open **Project chat** and turn on **AI replies**. This switch appears only when the server is configured. It starts off, and enabling it may incur API charges. Check demo-issues.zip and ask “What about the port?” Then try “Why?”, “Explain more simply” or “Show an example”. Look for a reply labeled **AI**. A failed request gives a labeled local answer. Check the detected topic above the response. If it is wrong, try a specific keyword such as “port” or “database”.
+
+The browser recognizes topics and follow-up styles. The server rebuilds the model input from a fixed vocabulary of scan findings, available repair categories, language, current topic and up to four earlier AI topics from the same scan stage. The model generates the explanation. It does not receive raw chat, files, setting names, secrets or previous reply text. It may miss details in open-ended questions and cannot recall exact wording. Unrecognized and price questions stay local. AI may make mistakes. Check suggestions before changing anything.
+
+### Test fix ranking
+
 After upload, open **Review suggested fixes** and choose **Ask AI for a fix plan**. This optional action may incur API charges. The server sends a sorted subset of six fixed labels (start, build, port, host, version, example) to OpenAI using gpt-4.1-mini. The model ranks a subset of those choices. It receives no project files, code, paths, command bodies, environment names or setting values. It cannot run code or invent edits. Choose **Select AI suggestions for review** to replace the selection with the suggested edits. You can change that selection before approval. AI failure leaves manual selection available.
 
-Keep AI off for public hosting until you have authentication and per-user spending controls. The endpoint only has a shared process limit of five requests per minute. This branch has no login system.
+Keep AI off for public hosting until you have authentication and per-user spending controls. Each server process allows ten AI chat requests and five ranking requests per minute across all users. This branch has no login system.
 
 ## Edit scope and privacy
 

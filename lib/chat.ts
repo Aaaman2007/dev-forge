@@ -31,10 +31,10 @@ export type Turn = {topic:Topic; index?:number; ranked?:FixId[]};
 // Discard the actual text. Only a known topic is kept in the transcript.
 export function topicFor(text:string): Topic {
   const s = text.toLowerCase();
+  if (/price|cost|charge|free|paisa|paise|kharch|कीमत|खर्च|पैसे/.test(s)) return "cost";
   if (/github|गिटहब/.test(s)) return "github";
   if (/privacy|safe|secure|run my code|सुरक्षित|गोपनीय/.test(s)) return "privacy";
   if (/zip|upload|अपलोड|ज़िप/.test(s)) return "zip";
-  if (/price|cost|charge|free|paisa|paise|kharch|कीमत|खर्च|पैसे/.test(s)) return "cost";
   if (/database|\bdb\b|mongo|sql|डेटाबेस/.test(s)) return "db";
   if (/\bport\b|पोर्ट/.test(s)) return "port";
   if (/localhost|bind_host|reach|दूसरे/.test(s)) return "host";
