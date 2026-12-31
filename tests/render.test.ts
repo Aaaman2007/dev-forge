@@ -45,7 +45,7 @@ test("approval deploys once, waits for matching live status and keeps credential
     .mockResolvedValueOnce(new Response(sha)).mockResolvedValueOnce(Response.json(d))
     .mockResolvedValueOnce(Response.json({...d,status:"build_in_progress"}))
     .mockResolvedValueOnce(Response.json({...d,status:"live",commit:{id:"b".repeat(40)}}))
-    .mockResolvedValueOnce(Response.json({...d,status:"live"})).mockResolvedValueOnce(Response.json(service));
+    .mockResolvedValueOnce(Response.json({...d,status:"live"})).mockResolvedValueOnce(Response.json(service)).mockResolvedValueOnce(new Response("OK"));
   const preview=await send("preview");
   expect(preview.state).toBe("review");
   expect((await send("publish",preview.token)).state).toBe("invalid");

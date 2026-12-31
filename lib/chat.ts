@@ -51,11 +51,11 @@ export function topicFor(text:string): Topic {
 }
 
 const groups = {
-  start:["startMissing","entryMissing","devStart","startConflict"], node:["nodeConflict"],
+  start:["manifestMissing","startMissing","entryMissing","devStart","startConflict"], node:["nodeConflict"],
   port:["invalidPort","fixedPort","scanLimited"], host:["localOnly"], build:["buildMissing"],
   env:["publicSecret","settingMissing","configMissing"], db:[],
 } satisfies Record<string,IssueCode[]>;
-const topics = {start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
+const topics = {manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
 
 export function makeTurn(topic:Topic, done:Set<number>, count:number, previous?:Turn):Turn {
   if (topic !== "first" && topic !== "next") return {topic};
@@ -79,7 +79,7 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
     if (!ranked.length) return select("AI didn’t choose a fix. Review the checklist.","AI ने बदलाव नहीं चुना। सूची देखें।","AI ne fix nahi chuna. List dekho.");
     return ranked.map((id,i)=> (i+1)+". "+prompts[topics[id]][lang]+" "+respondTopic(topics[id])).join("\n");
   }
-  if (topic==="live") return select("I can’t publish from chat. Check your public GitHub project and use Publish on Render below the checklist. Review and approve the version there.","चैट से प्रकाशन नहीं होता। सार्वजनिक GitHub प्रोजेक्ट जाँचें। सूची के नीचे Render पर प्रकाशन की जानकारी देखकर अनुमति दें।","Chat se deploy nahi hoga. Public GitHub project check karo. Checklist ke neeche Render par version dekh kar approve karo.");
+  if (topic==="live") return select("I can’t publish from chat. Use Deploy My App after fixing blockers. Simulation does not publish.","चैट से प्रकाशन नहीं होता। रुकावटें ठीक कर ऐप डिप्लॉय करें चुनें। अभ्यास में प्रकाशन नहीं होता।","Chat se deploy nahi hoga. Blockers fix karke Deploy My App chuno. Simulation publish nahi karta.");
   if (topic==="cost") return select("I don’t know the price. Check your hosting service’s pricing page before signing up.","मुझे कीमत नहीं पता। पहले होस्टिंग सेवा के पेज पर कीमत देखें।","Price pata nahi hai. Pehle hosting service ka pricing page dekho.");
   if (topic==="zip") return select("Find the folder with package.json. Make a copy without .env, passwords, keys or node_modules. Right-click the copy, choose Compress and select ZIP. Keep it under 20 MB.",
     "package.json वाले फ़ोल्डर की कॉपी बनाएँ। उससे .env, पासवर्ड, कुंजियाँ और node_modules हटाएँ। कॉपी पर राइट क्लिक करके Compress में ZIP चुनें। आकार 20 MB से कम रखें।",
@@ -94,7 +94,7 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
     "इसके लिए प्रोजेक्ट चाहिए। यहाँ Node.js की ZIP चुनकर अपलोड करें। मैं ZIP, GitHub और गोपनीयता भी समझा सकता हूँ।",
     "Iske liye project chahiye. Yahan Node.js ZIP chuno aur upload karo. ZIP, GitHub ya privacy ke baare mein bhi puch sakte ho.");
   if (topic==="fix") return project.fixes?.length
-    ? select("Choose Open fix review. Select only changes you understand, approve the download and check the new ZIP. Your original stays unchanged.","बदलाव देखें पर क्लिक करें। समझकर बदलाव चुनें, कॉपी डाउनलोड करें और नई ZIP जाँचें। मूल प्रोजेक्ट नहीं बदलेगा।","Fixes dekho par click karo. Samajh kar changes chuno, copy download karo aur nayi ZIP check karo. Original nahi badlega.")
+    ? select("Choose Open fix review. Select only changes you understand, approve the changes, then download the automatically rechecked copy. Your original stays unchanged.","बदलाव देखें पर क्लिक करें। समझकर बदलाव चुनें, कॉपी डाउनलोड करें और नई ZIP जाँचें। मूल प्रोजेक्ट नहीं बदलेगा।","Fixes dekho par click karo. Samajh kar changes chuno, copy download karo aur nayi ZIP check karo. Original nahi badlega.")
     : select("No automatic edits are available. Follow the checklist manually.","अपने आप बदलाव उपलब्ध नहीं हैं। सूची के चरण खुद जाँचें।","Automatic edits available nahi hain. Checklist khud dekho.");
   if (topic==="help" || topic==="first" || topic==="next") return select("I can explain this scan. Ask about Node.js, the port, settings, start command or database.","मैं इस जाँच में मदद कर सकता हूँ। Node.js, पोर्ट, सेटिंग्स, कमांड या डेटाबेस के बारे में पूछें।","Main scan samjha sakta hoon. Node.js, port, settings, command ya database ke baare mein pucho.");
   return respondTopic(topic);

@@ -7,7 +7,7 @@ import type { Fix, FixId } from "../lib/fix-types";
 import type { Language } from "../lib/messages";
 
 const copy = {
-  review:["Review suggested fixes", "सुझाए गए बदलाव देखें", "Suggested fixes dekho"],
+  review:["Fix Errors & Add Missing Files", "त्रुटियाँ सुधारें और गायब फ़ाइलें जोड़ें", "Errors fix karo aur missing files jodo"],
   close:["Hide changes", "बदलाव छिपाएँ", "Changes chhupao"],
   local:["Local suggestions. AI review is off.", "स्थानीय सुझाव। AI समीक्षा बंद है।", "Local suggestions. AI review off hai."],
   ask:["Ask AI for a fix plan", "AI से बदलावों की योजना माँगें", "AI se fix plan maango"],
@@ -20,8 +20,8 @@ const copy = {
   ai:["AI priority", "AI की प्राथमिकता", "AI priority"],
   none:["AI didn’t prioritize any changes.", "AI ने किसी बदलाव को प्राथमिकता नहीं दी।", "AI ne koi change prioritize nahi kiya."],
   manual:["Only the edits below can be applied. Check other warnings manually.", "सिर्फ़ नीचे के बदलाव हो सकते हैं। बाकी चेतावनियाँ खुद जाँचें।", "Sirf neeche ke edits apply ho sakte hain. Baaki warnings khud check karo."],
-  unsupported:["No automatic edit is available for these issues. Follow the checklist below.", "इन समस्याओं के लिए अपने आप बदलाव उपलब्ध नहीं हैं। नीचे के चरण देखें।", "In issues ke liye automatic edit nahi hai. Neeche checklist dekho."],
-  approve:["Approve and download copy", "मंज़ूर करें और कॉपी डाउनलोड करें", "Approve karke copy download karo"],
+  unsupported:["No automatic edit is available for these issues. Follow the instructions above.", "इन समस्याओं के लिए अपने आप बदलाव उपलब्ध नहीं हैं। ऊपर के चरण देखें।", "In issues ke liye automatic edit nahi hai. Upar steps dekho."],
+  approve:["Approve & Recheck Copy", "मंज़ूर करके कॉपी जाँचें", "Approve karke copy check karo"],
   saving:["Checking your copy…", "कॉपी की जाँच हो रही है…", "Copy check ho rahi hai…"],
   github:["Approval downloads the project again. If it changed, check it again first. Your copy stays separate from GitHub.", "मंज़ूरी पर प्रोजेक्ट फिर डाउनलोड होगा। बदलाव होने पर दोबारा जाँचें। GitHub पर बदलाव नहीं होगा।", "Approval par project dobara download hoga. Badla hai toh phir check karo. GitHub par koi change nahi hoga."],
   githubFail:["Couldn’t make a copy. Check the GitHub project again and review any changes.", "कॉपी नहीं बनी। GitHub प्रोजेक्ट फिर जाँचें और बदलाव देखें।", "Copy nahi bani. GitHub project dobara check karo aur changes dekho."],
@@ -29,10 +29,7 @@ const copy = {
     "मंज़ूरी पर वही ZIP फिर भेजकर अलग कॉपी बनेगी। मूल फ़ाइलें और उनमें मौजूद पासवर्ड कॉपी में भी रहेंगे। इसे निजी रखें।",
     "Approval par wahi ZIP phir bhejkar alag copy banegi. Baaki files aur secrets copy mein bhi rahenge. Ise private rakho."],
   failure:["Couldn’t create the copy. Check the original ZIP again.", "कॉपी नहीं बनी। मूल ZIP फिर जाँचें।", "Copy nahi bani. Original ZIP phir check karo."],
-  remaining:["Download requested. Warnings left in the copy", "डाउनलोड शुरू किया। कॉपी में बाकी चेतावनियाँ", "Download start kiya. Copy mein baaki warnings"],
-  recheck:["The checklist below describes your original. Upload the copy to review it before running it.",
-    "नीचे मूल ZIP की सूची है। कॉपी चलाने से पहले उसे अपलोड करके जाँचें।",
-    "Neeche original ki checklist hai. Copy chalane se pehle use upload karke check karo."],
+  manifest:["Create a minimal package.json. Original dependencies and scripts cannot be inferred.","मूल पैकेज और कमांड की पुष्टि करें। एक बुनियादी package.json बनेगा।","Basic package.json banega. Original packages aur scripts confirm karo."],
   start:["Add a start command for the candidate file. Confirm it starts your app.", "ऐप शुरू करने की कमांड जोड़ें। पहले फ़ाइल जाँचें।", "Start command jodo. Pehle entry file confirm karo."],
   build:["Add the Next.js build command.", "Next.js की बिल्ड कमांड जोड़ें।", "Next.js build command jodo."],
   version:["Match package.json. Approve only if this Node.js version works on your laptop.", "package.json से मिलाएँ। लैपटॉप पर यह संस्करण काम करे तभी मंज़ूर करें।", "Package.json se match karo. Laptop par ye version chalta ho tabhi approve karo."],
@@ -41,17 +38,20 @@ const copy = {
   example:["Create a list of blank settings. You still need to supply private values on the host.", "खाली सेटिंग्स की सूची बनाएँ। निजी मान होस्ट पर अलग से भरें।", "Blank settings ki list banao. Private values host par alag se deni hongi."],
 } as const satisfies Record<string,readonly [string,string,string]>;
 
-type Props = {open:boolean; setOpen:(open:boolean)=>void; lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
+type Props = {onCopy:(file:File)=>Promise<void>; open:boolean; setOpen:(open:boolean)=>void; lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
 
-export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: Props) {
+export default function FixReview({onCopy,open,setOpen,lang, file, source, fixes, ai}: Props) {
   const t = (id: keyof typeof copy) => copy[id][lang];
   const [selected,setSelected] = useState<FixId[]>([]);
   const [ranks,setRanks] = useState<FixId[]>();
   const [offline,setOffline] = useState(false);
   const [busy,setBusy] = useState<"ai"|"save">();
   const [failure,setFailure] = useState(false);
-  const [remaining,setRemaining] = useState<number>();
-  if (!fixes.length) return <p className="mt-3 text-sm">{t("unsupported")}</p>;
+
+  if (!fixes.length) return <details className="mt-4 rounded-xl bg-white p-4">
+    <summary className="cursor-pointer font-bold text-blue-800">{t("review")}</summary>
+    <p className="mt-3 text-sm">{t("unsupported")}</p>
+  </details>;
 
   async function ask() {
     setBusy("ai");
@@ -66,27 +66,21 @@ export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: 
     if (!selected.length || busy) return;
     setBusy("save");
     setFailure(false);
-    setRemaining(undefined);
+
     try {
       const r = await fetch("/api/upload",archiveRequest(file, {
         "x-launchpad-source":source, "x-launchpad-approve":selected.join(","),
       }));
       if (!r.ok || r.headers.get("content-type") !== "application/zip") throw new Error();
-      const url = URL.createObjectURL(await r.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "launchpad-copy.zip";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      setRemaining(Number(r.headers.get("x-launchpad-remaining")));
-      setSelected([]);
+      const corrected=new File([await r.blob()],"launchpad-copy.zip",{type:"application/zip"});
+      await onCopy(corrected);
     } catch { setFailure(true); }
     finally { setBusy(undefined); }
   }
 
   return <section className="mt-4 rounded-2xl border border-blue-200 bg-white p-4 text-sm">
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex w-full cursor-pointer items-center justify-between gap-3 text-left font-bold text-blue-800">
+      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-blue-600 p-3 text-left font-bold text-white">
       <span>{t(open ? "close" : "review")} · {fixes.length}</span>
       <span aria-hidden="true" className="text-xl">{open ? "−" : "+"}</span>
     </button>
@@ -100,7 +94,7 @@ export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: 
           </button>}
           {offline && <p role="alert">{t("offline")}</p>}
           {ranks && ranks.length > 0 && <button type="button" disabled={!!busy}
-            onClick={() => {setSelected([...ranks]); setFailure(false); setRemaining(undefined);}}
+            onClick={() => {setSelected([...ranks]); setFailure(false); }}
             className="mt-2 cursor-pointer font-semibold underline">{t("select")}</button>}
           {ranks?.length === 0 && <p>{t("none")}</p>}
         </>}
@@ -109,7 +103,7 @@ export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: 
         {fixes.map(f => <label className="flex cursor-pointer items-start gap-3 py-4" key={f.id}>
           <input type="checkbox" disabled={!!busy} className="mt-1 size-5 shrink-0 accent-blue-700"
             checked={selected.includes(f.id)} onChange={() => {
-              setFailure(false); setRemaining(undefined);
+              setFailure(false);
               setSelected(old => old.includes(f.id) ? old.filter(id => id !== f.id) : [...old, f.id]);
             }}/>
           <span className="min-w-0 flex-1">
@@ -127,9 +121,6 @@ export default function FixReview({open,setOpen,lang, file, source, fixes, ai}: 
         {busy === "save" ? t("saving") : t("approve") + " (" + selected.length + ")"}
       </button>
       {failure && <p role="alert" className="mt-3 text-red-800">{t(typeof file === "string" ? "githubFail" : "failure")}</p>}
-      {remaining !== undefined && <p role="status" className="mt-3 rounded-xl bg-blue-50 p-3">
-        <strong>{t("remaining")} · {remaining}</strong> {t("recheck")}
-      </p>}
     </>}
   </section>;
 }

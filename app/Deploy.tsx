@@ -29,14 +29,15 @@ const copy={
   paused:["Status unavailable. Check again without starting another deployment.","स्थिति नहीं मिली। फिर से प्रकाशित किए बिना स्थिति जाँचें।","Status nahi mila. Dobara deploy kiye bina status check karo."],
   retry:["Check status","स्थिति जाँचें","Status check karo"],
   failed:["This deployment did not go live. Check the Render logs.","यह संस्करण ऑनलाइन नहीं हुआ। Render लॉग जाँचें।","Ye version live nahi hua. Render logs dekho."],
-  live:["Render reports this version is live. Open the link to test it.","Render के अनुसार यह संस्करण ऑनलाइन है। लिंक खोलकर जाँचें।","Render ke mutabik ye version live hai. Link khol kar check karo."],
+  live:["Live link verified. The homepage responded.","लाइव लिंक जाँचा गया। होमपेज ने जवाब दिया।","Live link verified. Homepage ne jawab diya."],
+  unverified:["Render reports a live deployment, but the homepage hasn’t responded successfully. Check its access settings.","Render के अनुसार ऐप लाइव है। होमपेज नहीं खुला। पहुँच जाँचें।","Render par live hai par homepage nahi khula. Access check karo."],
   changed:["GitHub changed or could not be confirmed. Check the project again.","GitHub बदल गया या पुष्टि नहीं हुई। प्रोजेक्ट फिर जाँचें।","GitHub badla ya confirm nahi hua. Project dobara check karo."],
   mismatch:["Couldn’t match the Render service and version. Check your service settings.","Render सेवा और संस्करण का मिलान नहीं हुआ। सेटिंग्स जाँचें।","Render service aur version match nahi hua. Settings dekho."],
   uncertain:["Check the Render dashboard before trying again. Publishing may have started.","फिर कोशिश से पहले Render डैशबोर्ड देखें। प्रकाशन शुरू हो सकता है।","Retry se pehle Render dashboard dekho. Deployment shuru ho sakta hai."],
   unavailable:["Couldn’t start. Check the connection and service settings, then scan again.","शुरू नहीं हुआ। कनेक्शन और सेटिंग्स देखकर फिर जाँचें।","Start nahi hua. Connection aur settings dekh kar phir scan karo."],
   dashboard:["Open Render dashboard","Render डैशबोर्ड खोलें","Render dashboard kholo"],
 } as const;
-type State="preview"|"loading"|"review"|"building"|"paused"|"live"|"failed"|"changed"|"mismatch"|"uncertain"|"unavailable";
+type State="preview"|"loading"|"review"|"building"|"paused"|"unverified"|"live"|"failed"|"changed"|"mismatch"|"uncertain"|"unavailable";
 type Action="preview"|"publish"|"status";
 export type Source={repo:string;commit:string|null;create:string|null};
 
@@ -70,7 +71,7 @@ export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:L
         setTarget(data.target);
         setOwner(data.owner??"");
       } else if (data.state==="live") setUrl(data.url);
-      if (["review","building","paused","live","failed","changed","mismatch","uncertain","unavailable"].includes(data.state))
+      if (["review","building","paused","unverified","live","failed","changed","mismatch","uncertain","unavailable"].includes(data.state))
         setState(data.state);
       else setState(action==="status"?"paused":"unavailable");
     } catch {
@@ -85,7 +86,7 @@ export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:L
   },[state,run]);
 
   const guide=<a className="text-blue-700 underline" target="_blank" rel="noopener noreferrer"
-    href="https://github.com/Aaaman2007/dev-forge/blob/phase-16-diagnosis/README.md#render-setup">{t("guide")}</a>;
+    href="https://github.com/Aaaman2007/dev-forge/blob/phase-17-workflow/README.md#render-setup">{t("guide")}</a>;
   const button="mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600";
   return <section className="mt-5 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
     <h2 className="text-base font-bold">{t("title")}</h2>
@@ -106,7 +107,7 @@ export default function Deploy({source,lang,fixes,review}:{source?:Source;lang:L
             checked={approved} onChange={e=>setApproved(e.target.checked)}/>{t("consent")}</label>
           <button disabled={!approved} className={button} onClick={()=>run("publish")}>{t(creating?"createNow":"publish")}</button>
         </>}
-        {state==="paused" && <button className={button} onClick={()=>run("status")}>{t("retry")}</button>}
+        {(state==="paused" || state==="unverified") && <button className={button} onClick={()=>run("status")}>{t("retry")}</button>}
         {state==="live" && <a className="mt-2 block break-all font-semibold text-blue-700 underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>}
         {state!=="preview" && <a className="mt-3 inline-block text-blue-700 underline" href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">{t("dashboard")}</a>}
       </>}

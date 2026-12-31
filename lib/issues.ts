@@ -2,7 +2,7 @@ import type { EnvironmentReport } from "./environment";
 import { developmentStart, type Runtime } from "./runtime";
 import { tokens, type Sources } from "./sources";
 
-export type IssueCode = "startMissing" | "devStart" | "startConflict" | "entryMissing" |
+export type IssueCode = "manifestMissing" | "dependencyMissing" | "importMissing" | "startMissing" | "devStart" | "startConflict" | "entryMissing" |
   "buildMissing" | "configMissing" | "nodeConflict" | "fixedPort" | "invalidPort" |
   "localOnly" | "settingMissing" | "publicSecret" | "scanLimited";
 export type Issue = { code: IssueCode; priority: "fix" | "review"; name?: string };

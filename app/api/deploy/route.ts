@@ -1,3 +1,4 @@
+import { reachable } from "../../../lib/publish";
 import { diagnoseFailure } from "../../../lib/render-logs";
 import { randomUUID } from "node:crypto";
 import { createService, scanProof, serviceName, headCommit, localBrowser, render, renderConfig, service } from "../../../lib/render";
@@ -79,6 +80,7 @@ export async function POST(request:Request) {
     if (deploy.status==="live") {
       if (deploy.commit?.id!==job.commit || await service(job.repo,signal,job.serviceId)!==job.url)
         return reply("mismatch",409);
+      if (!await reachable(job.url,signal)) return reply("unverified");
       return reply("live",200,{url:job.url});
     }
     if (failed)

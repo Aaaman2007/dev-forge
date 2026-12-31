@@ -1,16 +1,44 @@
-# Launchpad · Diagnose a failed deployment (Phase 16)
+# Launchpad · Upload, repair and deploy (Phase 17)
 
-## Quick test
+## Try the complete workflow without publishing
 
-Use Node.js 24. From the project directory run:
+Use Node.js 24. From the project folder run
 
     npm ci
     npm run demo:issues
-    npm run dev
+    npm run dev -- --hostname 127.0.0.1
 
-Open the local address shown in the terminal. Upload **demo-issues.zip**, then open **Review suggested fixes**. Every edit starts unchecked. Review the proposed snippets and select only the changes you want. **Approve and download copy** creates **launchpad-copy.zip**. The original is untouched. Use **Check another ZIP** to upload the new copy. Selecting only the port edit leaves four warnings. Selecting all five clears the sample warnings.
+1. Upload **demo-issues.zip**. Choose **Fix Errors & Add Missing Files**. Review each proposed edit. Select all five for this sample and click **Approve & Recheck Copy**.
+2. Launchpad makes and checks a separate copy. The original is untouched. **Download corrected ZIP** saves the copy locally. No manual upload is needed to continue.
+3. Click **Deploy My App** and **Run simulation**. Launchpad checks the reviewed archive digest, validates the ZIP and prepares its files in memory. The build and start stages are simulated. Nothing runs or goes to a hosting provider. No live link is created.
+4. Choose **Back**, enable **Simulate a port error** and repeat to see a sample failure. Try **demo-reviewed.zip** to skip repairs altogether.
 
-The example is a scanner fixture. Its session secret is still blank and the host must set BIND_HOST for an externally reachable listener. A clear scan does not prove the app works. Review downloaded code before you run it.
+The example still needs a private SESSION_SECRET to run. A blank example file documents the name only. Simulation checks packaging, not runtime success. No AI or hosting key is required. Leave optional AI off to avoid model usage.
+
+## Direct hosting
+
+An optional [Vercel file deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment) can publish the exact reviewed ZIP or GitHub snapshot without a manual GitHub upload. A corrected GitHub project follows the ZIP path so the original repository stays unchanged. The unedited public GitHub flow can also use Render.
+
+For testing only, leave real hosting off. To enable it later on a private laptop, put these settings in Launchpad’s own ignored .env.local file, then restart on 127.0.0.1. Use a dedicated hosting account or team and keep credentials private.
+
+    LAUNCHPAD_VERCEL=1
+    VERCEL_TOKEN=your-private-token
+    # Optional if targeting a team
+    VERCEL_TEAM_ID=your-team-id
+
+Never expose this server publicly or through a tunnel. Local browser checks are not multi-user authentication. A real publication requires selecting **Real hosting on Vercel**, confirming the code and possible charges, and clicking **Publish publicly now**. Each submission requests a new production project. Check the dashboard before retrying an interrupted request.
+
+Only publish trusted projects you have inspected. Launchpad excludes common private files, local credentials, dependencies and generated directories from direct hosting. It cannot detect every secret inside source or assets. Remove all secrets before uploading. A remote host can run install and build scripts. Direct packaging accepts one app folder with up to 1,000 files and 12 MiB of included data. Provider limits may differ.
+
+The preview shows detected project commands. Vercel detects the framework and entry point and receives a supported exact Node major when recognized. A custom server or build may require provider-specific configuration. Direct hosting does not provision databases or private settings. Detected required private settings block real direct publishing. Use an appropriately configured existing service for these projects.
+
+A live link is shown only when the provider reports readiness and the public homepage answers an unauthenticated GET with a successful status. Redirects and protected pages remain unverified. This is a homepage check, not a test of every feature. Use **Check status** to retry verification without starting a second deployment.
+
+## Detection and repair limits
+
+The scanner checks common literal imports for undeclared packages and missing relative files. Generated files, aliases, conditional imports and custom resolution can produce incomplete or inaccurate findings. It never installs packages or executes uploaded code. Restore missing application logic and unknown dependency versions from a trusted source.
+
+If package.json is missing and one recognizable JavaScript entry listens for requests, Launchpad can propose a minimal private manifest. It can also propose correcting a missing standard entry path when only one candidate exists. All proposed edits require review. The optional AI planner recommends supported tools from fixed categories. Deterministic code generates the edits. It cannot invent scripts, dependencies, private values or application logic.
 
 ## Test failure diagnosis without deploying
 
@@ -20,7 +48,7 @@ Open **Explain a deployment error** below the upload button. Copy this sample an
 
 Expect a suggestion to check the start script in package.json. The field stays blank because the paste is classified immediately in the browser. Try **No open ports detected** for a network warning or **Exited with status 1** for an uncertain result. Switch languages to translate the result. No Render account, upload or AI key is needed. Remove credentials before copying any real error.
 
-For a repair example, upload demo-issues.zip and paste **No open ports detected** under **Publish on Render**. Click **Review matching fixes**. Review the original suggestions, select only the changes you want and approve a separate download. Check the copy and update GitHub yourself before publishing again. Diagnosis never changes files, service settings or a running deployment.
+For a repair example, upload demo-issues.zip and paste **No open ports detected** under **Explain a deployment error**. Click **Review matching fixes**. Review the original suggestions, select only the changes you want and approve a separate download. Review the rechecked copy before publishing again. Diagnosis never changes files, service settings or a running deployment.
 
 ## Check logs after a failed deployment
 
@@ -34,7 +62,7 @@ Use Launchpad locally on your own laptop. The integration is off by default. It 
 
 ### Create a new service
 
-Start with a trusted public GitHub project. This first version supports one Node.js web app with package.json at the repository root and a detected npm start script. Resolve any “Fix first” items and warnings about exposed secrets. Review other warnings, especially the port and listening address. A ZIP alone cannot be published. Downloaded edits must be committed to GitHub before the next check.
+Start with a trusted public GitHub project. This first version supports one Node.js web app with package.json at the repository root and a detected npm start script. Resolve any “Fix first” items and warnings about exposed secrets. Review other warnings, especially the port and listening address. The Render option uses the GitHub version. For a ZIP or corrected copy, see Direct hosting above.
 
 1. Copy your workspace ID from Settings in the [Render dashboard](https://dashboard.render.com/). In Account Settings create a private API key scoped to that workspace with permission to create and read web services and read deployments. See the [API guide](https://render.com/docs/api).
 2. Edit `.env.local` in Launchpad. Keep any existing AI settings. Remove or comment out RENDER_SERVICE_ID for creation mode. If set, it takes precedence and selects the existing service flow. Never paste keys into chat, the browser, GitHub or uploaded files.
@@ -43,9 +71,9 @@ Start with a trusted public GitHub project. This first version supports one Node
        RENDER_OWNER_ID=your-workspace-id
        RENDER_API_KEY=your-private-key
 
-3. Restart with `npm run dev -- --hostname 127.0.0.1`. Open the printed address and use **GitHub** to check your public repository. Below the checklist click **Review new service**. Verify the proposed name, workspace and GitHub version. **Stop here to preview.** This step does not create resources or verify your Render credentials.
+3. Restart with `npm run dev -- --hostname 127.0.0.1`. Open the printed address and use **GitHub** to check your public repository. Expand **Use Render for the original GitHub version** and click **Review new service**. Verify the proposed name, workspace and GitHub version. **Stop here to preview.** This step does not create resources or verify your Render credentials.
 4. To publish, review the plan and [Render usage limits](https://render.com/docs/free). Check the consent box and choose **Create service and publish**. Render runs the project remotely and may use account resources. Launchpad requests the Free plan only, turns off automatic releases and sets BIND_HOST to 0.0.0.0. It creates no database and sends no private app settings. Apps that need them require further setup in Render.
-5. Keep this tab open to follow the initial build. A link appears only after Render reports the reviewed version live. Test it yourself. If the outcome is uncertain, check Render before repeating the request. A failed build can leave a service in the workspace. The generated name is stable per repository and workspace to avoid accidental duplicates.
+5. Keep this tab open to follow the initial build. A link appears only after checking the live version and its homepage. Test it yourself. If the outcome is uncertain, check Render before repeating the request. A failed build can leave a service in the workspace. The generated name is stable per repository and workspace to avoid accidental duplicates.
 
 ### Later releases of a newly created service
 
@@ -62,16 +90,16 @@ The first build checks RENDER_GIT_COMMIT against the reviewed version before ins
        RENDER_API_KEY=your-private-key
 
 4. Restart with `npm run dev -- --hostname 127.0.0.1`. Open the local HTTP address it prints. Keep this configuration on your own machine. Never share the key in chat, in GitHub, in a ZIP, or with a client-side variable. Do not enable it on a public server, behind a proxy or through a tunnel. The local browser checks are not multi-user authentication.
-5. In **GitHub**, check the public project homepage. Review any warnings. At the bottom, click **Review deployment** to check which Render destination matches the repository. Stop here for a preview. No publication request has been sent.
+5. In **GitHub**, check the public project homepage. Review any warnings. Expand **Use Render for the original GitHub version** and click **Review deployment** to check which Render destination matches the repository. Stop here for a preview. No publication request has been sent.
 6. Only if you want that exact version online, confirm you trust the code and click **Publish now**. Render will run it with the service's existing settings and access to its configured secrets. It can replace the app currently online. Launchpad never runs the project locally. A downloaded fix stays separate until you commit it to the default branch and check that project again.
 
-The preview expires in ten minutes. Launchpad checks the default branch again before [requesting deployment of the specific commit](https://api-docs.render.com/reference/create-deploy). Leave the tab open. Launchpad checks every eight seconds and shows the Render URL after a matching live status. It does not independently test the site. If status is interrupted, use **Check status** or open the dashboard. If a publish request times out, look in Render before retrying. Refreshing the page or restarting Launchpad can lose tracking and does not stop a remote build.
+The preview expires in ten minutes. Launchpad checks the default branch again before [requesting deployment of the specific commit](https://api-docs.render.com/reference/create-deploy). Leave the tab open. Launchpad checks every eight seconds and shows the Render URL after a matching live status. The homepage must respond successfully. If status is interrupted, use **Check status** or open the dashboard. If a publish request times out, look in Render before retrying. Refreshing the page or restarting Launchpad can lose tracking and does not stop a remote build.
 
 ## Try project chat
 
 Click the blue **Project chat** button at the bottom right of the homepage. Ask how to make a ZIP, use GitHub or keep credentials private. Choose **Choose ZIP** inside chat and confirm with **Upload and check ZIP**. You can also use the regular ZIP or GitHub form. Press the minus button or Escape to minimize chat. Reopen it to continue in the same tab.
 
-After analysis, use **Open fix review** in chat to inspect available changes. Chat cannot approve or apply edits. If no automatic edits are available, use the checklist. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through unchecked steps. Switch languages to translate local replies and choose the language of future AI replies. Existing AI replies keep their original language. **Clear chat**, checking another project or refreshing the page clears the conversation.
+After analysis, use **Open fix review** in chat to inspect available changes. Chat cannot approve or apply edits. If no automatic edits are available, use the checklist. With demo-issues.zip, ask "Which Node.js version?" or "What about the port?" and check for guidance on node -v or process.env.PORT. Try **What’s next?** to walk through the findings. Switch languages to translate local replies and choose the language of future AI replies. Existing AI replies keep their original language. **Clear chat**, checking another project or refreshing the page clears the conversation.
 
 The chat uses local topic matching and the original scan. It recognizes common questions about startup, Node.js, port, host, build, settings, database, fixes, cost and publishing. It can misunderstand a question. The question bubble shows the recognized topic so you can check. It keeps up to 12 turns in the tab. Never enter secrets. Free text is neither stored in the transcript nor sent to a model. The chat cannot run, edit or publish an app. Use the separate review and approval controls for changes.
 
@@ -95,7 +123,7 @@ The browser recognizes topics and follow-up styles. The server rebuilds the mode
 
 ### Test fix ranking
 
-After upload, open **Review suggested fixes** and choose **Ask AI for a fix plan**. This optional action may incur API charges. The server sends a sorted subset of six fixed labels (start, build, port, host, version, example) to OpenAI using gpt-4.1-mini. The model ranks a subset of those choices. It receives no project files, code, paths, command bodies, environment names or setting values. It cannot run code or invent edits. Choose **Select AI suggestions for review** to replace the selection with the suggested edits. You can change that selection before approval. AI failure leaves manual selection available.
+After upload, open **Fix Errors & Add Missing Files** and choose **Ask AI for a fix plan**. This optional action may incur API charges. The server sends a sorted subset of seven fixed labels (manifest, start, build, port, host, version, example) to OpenAI using gpt-4.1-mini. The model ranks a subset of those choices. It receives no project files, code, paths, command bodies, environment names or setting values. It cannot run code or invent edits. Choose **Select AI suggestions for review** to replace the selection with the suggested edits. You can change that selection before approval. AI failure leaves manual selection available.
 
 Keep AI off for public hosting until you have authentication and per-user spending controls. Each server process allows ten AI chat requests and five ranking requests per minute across all users. This branch has no login system.
 
@@ -103,7 +131,7 @@ Keep AI off for public hosting until you have authentication and per-user spendi
 
 The supported changes are a missing start script for one recognizable entry file, a missing Next.js build script, a simple numeric .nvmrc conflict, a direct app.listen or server.listen port or local address in a supported JavaScript entry file, and a new .env.example containing blank names. Ambiguous or unsupported issues remain manual. No actual secret value is generated or configured.
 
-The browser retains a reference to your selected local file until you start another check or leave. The server keeps no project session. Approval sends the original ZIP again, checks its digest, validates the archive again and regenerates the permitted edits. The server rejects stale or unsupported choices. The copy is repacked in memory and scanned before download. Unchanged file contents, including any secrets you included, remain in the copy. ZIP metadata and timestamps can change. The original checklist stays on screen until you upload another ZIP.
+The browser retains a reference to your selected local file until you start another check or leave. The server keeps no project session. Approval sends the original ZIP again, checks its digest, validates the archive again and regenerates the permitted edits. The server rejects stale or unsupported choices. The copy is repacked in memory and scanned before download. Unchanged file contents, including any secrets you included, remain in the copy. ZIP metadata and timestamps can change. The corrected report replaces the original report automatically.
 
 # Deployment issue checks (Phase 9)
 
@@ -144,9 +172,9 @@ Upload /tmp/demo.zip. Expect a likely Node.js project in the demo folder, the co
 
 ## Go-live checklist
 
-Run `npm run demo:environment` and upload `demo-environment.zip`. Expect nine steps, including npm start, Node.js 24, PostgreSQL and five settings. Tick a step and switch between English, हिन्दी and Hinglish. The checked steps stay selected without uploading the ZIP again. The names, version settings and start commands stay unchanged.
+Run `npm run demo:environment` and upload `demo-environment.zip`. Expect nine steps, including npm start, Node.js 24, PostgreSQL and five settings. Switch between English, हिन्दी and Hinglish without uploading the ZIP again. The names, version settings and start commands stay unchanged.
 
-Each checkbox records your own review in the current tab. Reloading or choosing another ZIP clears progress. A completed checklist does not deploy your app or verify a live link. Publishing is a separate action. To check translated recovery instructions, upload a ZIP containing only a text file.
+Project details are informational. No checklist is required to continue. Publishing is a separate action. To check translated recovery instructions, upload a ZIP containing only a text file.
 
 ## Detection rules
 

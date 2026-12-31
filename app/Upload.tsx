@@ -1,7 +1,9 @@
 "use client";
 
 import { archiveRequest, repositoryId } from "../lib/repository";
-import Deploy, {type Source} from "./Deploy";
+import type {Source} from "./Deploy";
+import Launch from "./Launch";
+import {blockers} from "../lib/workflow";
 import FailureHelp from "./FailureHelp";
 import ProjectChat from "./ProjectChat";
 import FixReview from "./FixReview";
@@ -13,17 +15,36 @@ import { problems, type Problem } from "../lib/problems";
 import { issueLabels } from "../lib/issue-copy";
 import { reviewSteps } from "../lib/checklist";
 
+const flow={
+  analysis:["Project analysis","प्रोजेक्ट की जाँच","Project analysis"],
+  steps:["Upload · Analyse · Fix · Deploy","अपलोड · जाँच · सुधार · प्रकाशन","Upload · Check · Fix · Deploy"],
+  blocked:["Resolve the blocking issues above before deployment. Recheck after manual edits.","प्रकाशन से पहले ऊपर की रुकावटें ठीक करें। बदलाव के बाद दोबारा जाँचें।","Pehle blockers fix karo. Manual changes ke baad phir check karo."],
+  checked:["Corrected copy checked. Your original is unchanged.","बदली हुई कॉपी जाँच ली। मूल फ़ाइल सुरक्षित है।","Corrected copy check ho gayi. Original unchanged hai."],
+  download:["Download corrected ZIP","सुधारी ZIP डाउनलोड करें","Corrected ZIP download karo"],
+  details:["Project details","प्रोजेक्ट की जानकारी","Project details"],
+
+} as const;
+
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
   const [github, setGithub] = useState(false);
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File>();
-  const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean}>();
+  const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean;direct:boolean}>();
+  const [corrected,setCorrected]=useState<File>();
+  const [download,setDownload]=useState("");
+  useEffect(()=>{
+    if (!corrected) {setDownload("");return;}
+    const url=URL.createObjectURL(corrected);
+    setDownload(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[corrected]);
+  const f=(key:keyof typeof flow)=>flow[key][lang];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
   const [deployment,setDeployment]=useState<Source>();
   const [project, setProject] = useState<ProjectResult>();
-  const [done, setDone] = useState(new Set<number>());
+  const [done] = useState(new Set<number>());
   const [session,setSession] = useState(0);
   const [expanded,setExpanded] = useState(false);
   const review = useRef<HTMLDivElement>(null);
@@ -50,8 +71,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       else if (result.project.status !== "found") setError(result.project.status);
       else {
         const source = response.headers.get("x-launchpad-source");
-        if (source && result.project.issues?.length) {
-          setOriginal({file:input, source, ai:response.headers.get("x-launchpad-ai") === "on"});
+        if (source) {
+          setOriginal({file:input, source,direct:response.headers.get("x-launchpad-direct")==="on", ai:response.headers.get("x-launchpad-ai") === "on"});
         }
         setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")} : undefined);
         setLink("");
@@ -66,12 +87,26 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     }
   }
 
+  async function recheck(copy:File) {
+    const response=await fetch("/api/upload",archiveRequest(copy));
+    const {project:checked}=await response.json();
+    const source=response.headers.get("x-launchpad-source");
+    if(!response.ok || checked?.status!=="found" || !source) throw new Error();
+    setOriginal({file:copy,source,direct:response.headers.get("x-launchpad-direct")==="on",ai:response.headers.get("x-launchpad-ai")==="on"});
+    setDeployment(undefined);
+    setCorrected(copy);
+    setProject(checked);
+
+    setExpanded(false);
+    setSession(n=>n+1);
+  }
+
   function showReview() {
-      setExpanded(true);
-      requestAnimationFrame(()=>{
-        review.current?.focus({preventScroll:true});
-        review.current?.scrollIntoView({block:"start"});
-      });
+    setExpanded(true);
+    requestAnimationFrame(()=>{
+      review.current?.focus({preventScroll:true});
+      review.current?.scrollIntoView({block:"start"});
+    });
   }
   const steps = project ? reviewSteps(project,lang) : [];
   const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
@@ -80,55 +115,53 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={upload}
     review={showReview} />;
   if (project) {
-    const flagged = project.issues?.length ?? 0;
+    const flagged=project.issues?.length??0;
+    const blocked=blockers(project).length>0;
+    const stage=expanded?2:blocked?1:3;
+    const details=steps.filter(step=>!step.priority);
+    const rows=(items:typeof steps)=><ul className="mt-3 space-y-2">
+      {items.map((step,i)=><li key={i} className={`rounded-xl border bg-white p-4 [overflow-wrap:anywhere] ${step.priority==="fix"?"border-red-200":step.priority?"border-amber-200":"border-slate-200"}`}>
+        <div className="flex flex-wrap justify-between gap-2"><strong>{step.title}</strong>
+          <span className="text-xs font-semibold text-slate-600">{step.status}</span></div>
+        {step.value && <bdi className="block font-mono text-blue-700">{step.value}</bdi>}
+        {step.detail && <p className="text-sm text-slate-600">{step.detail}</p>}
+        <p className="mt-1 text-sm text-slate-700">{step.next}</p>
+      </li>)}
+    </ul>;
     return (<>
       <section className="w-full max-w-2xl pt-4 text-left">
-        <h1 tabIndex={-1} ref={heading} className="text-3xl font-bold leading-snug outline-none sm:text-4xl">{t("ready")}</h1>
-        <p className="mt-2 text-slate-600">{t("notice")}</p>
-        <div className={`mt-4 rounded-xl border p-4 text-sm ${flagged
-          ? "border-amber-200 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
-          {flagged ? <>
-            <h2 className="font-bold">{issueLabels.summary[lang]} · {flagged}</h2>
-            <p className="mt-1">{issueLabels.note[lang]}</p>
-          </> : issueLabels.clear[lang]}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-semibold text-blue-700">
+          <ol className="flex flex-wrap items-center gap-1">
+            {f("steps").split(" · ").map((label,index)=><li key={index}
+              aria-current={index===stage?"step":undefined}
+              className={`rounded-lg px-2 py-1 ${index===stage?"bg-blue-600 text-white":"text-slate-600"}`}>
+              {index+1}. {label}
+            </li>)}
+          </ol>
+          <button className="cursor-pointer underline" onClick={()=>{
+            setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
+            setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
+          }}>{t(github?"another":"again")}</button>
         </div>
-        {original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
-          <FixReview open={expanded} setOpen={setExpanded} lang={lang} fixes={project.fixes ?? []} {...original} />
+        <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
+        <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
+          {corrected && <strong className="mb-1 block">{f("checked")}</strong>}
+          {flagged ? issueLabels.summary[lang]+" · "+flagged : issueLabels.clear[lang]}
+        </p>
+        {corrected && download && <a className="mt-3 inline-block font-semibold text-blue-700 underline" href={download} download="launchpad-copy.zip">{f("download")}</a>}
+        {flagged>0 && rows(steps.filter(step=>!!step.priority))}
+        {flagged>0 && original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
+          <FixReview key={original.source} open={expanded} setOpen={setExpanded} lang={lang}
+            fixes={project.fixes??[]} {...original} onCopy={recheck}/>
         </div>}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
-          <span role="status">{done.size} / {steps.length} {t("count")}</span>
-          <button className="cursor-pointer py-2 text-blue-700 hover:underline" onClick={() => {
-            setSession(n=>n+1); setExpanded(false); setGithub(false); setDone(new Set()); setOriginal(undefined); setProject(undefined); onReview(false);
-          }}>{t(github ? "another" : "again")}</button>
-        </div>
-        <progress aria-label={t("count")} value={done.size} max={steps.length} className="block h-2 w-full overflow-hidden rounded-full accent-blue-600" />
-        {done.size === steps.length && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-4 text-emerald-900">{t("complete")}</p>}
-        <ol className="mt-5 space-y-3">
-          {steps.map((step, i) => (
-            <li key={i}>
-              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-4 shadow-sm sm:p-5 ${done.has(i) ? "border-emerald-300"
-                : step.priority === "fix" ? "border-red-300" : step.priority ? "border-amber-300" : "border-slate-200"}`}>
-                <input type="checkbox" checked={done.has(i)} className="mt-1 size-5 shrink-0 accent-emerald-700"
-                  onChange={() => setDone(prev => {
-                    const next = new Set(prev);
-                    if (next.has(i)) next.delete(i); else next.add(i);
-                    return next;
-                  })} />
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <strong>{step.title}</strong>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${step.priority === "fix" ? "bg-red-50 text-red-800" : step.status === t("Detected")
-                      ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{step.status}</span>
-                  </span>
-                  {step.value && <bdi className="mt-1 block font-mono font-semibold text-blue-700">{step.value}</bdi>}
-                  {step.detail && <span className="mt-1 block text-sm text-slate-600">{step.detail}</span>}
-                  <span className="mt-2 block text-sm leading-relaxed text-slate-700">{step.next}</span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ol>
-        <Deploy source={deployment} lang={lang} fixes={(project.fixes??[]).map(f=>f.id)} review={showReview} />
+        {blocked ? <>
+          <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
+          <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
+        </> : original && <Launch key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
+        <details className="mt-5" open={!flagged}>
+          <summary className="cursor-pointer font-semibold">{f("details")}</summary>
+          {rows(details)}
+        </details>
       </section>{chat}</>
     );
   }

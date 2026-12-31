@@ -15,6 +15,15 @@ export const issueLabels = {
 } as const satisfies Record<string, Copy>;
 
 export const issueText = {
+  manifestMissing: [
+    ["Missing package.json","package.json नहीं मिला","Package.json missing hai"],
+    ["Review a starter file for the single app entry. Restore the original if available.","एक ऐप के लिए सुझाई फ़ाइल देखें। हो सके तो मूल फ़ाइल रखें।","Suggested file dekho. Original mile toh use restore karo."]],
+  dependencyMissing: [
+    ["An imported package appears undeclared","पैकेज सूची अधूरी लगती है","Package list adhuri lagti hai"],
+    ["Compare imports with package.json and restore the missing dependency from your working project.","इम्पोर्ट और package.json मिलाकर मूल प्रोजेक्ट से पैकेज जोड़ें।","Imports aur package.json match karke original project se package jodo."]],
+  importMissing: [
+    ["An imported file may be missing","इम्पोर्ट की फ़ाइल शायद गायब है","Imported file missing ho sakti hai"],
+    ["Check relative imports and file name capitalization. Restore the original file before publishing.","फ़ाइल का पथ और अक्षर जाँचकर मूल फ़ाइल जोड़ें।","Import path aur spelling check karke original file jodo."]],
   startMissing: [
     ["No start command found", "ऐप शुरू करने की कमांड नहीं मिली", "Start command nahi mili"],
     ["Check whether your app needs a start script in package.json or runs as a static website.",

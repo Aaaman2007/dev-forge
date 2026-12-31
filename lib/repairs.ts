@@ -61,8 +61,10 @@ function plan(ctx: Context, approval?: Approval): Fix[] {
   const scripts = fields.scripts as Record<string, unknown> | undefined;
   const entry = [...files].filter(p => /^(?:app|index|server)\.[cm]?js$/.test(p));
   const start = typeof scripts?.start === "string" ? scripts.start.trim() : "";
-  const canStart = has("startMissing") && entry.length === 1 && !start &&
-    (!scripts || !Object.hasOwn(scripts, "start"));
+  const wrongEntry=has("entryMissing") && /^node (?:app|index|server)\.[cm]?js$/.test(start) &&
+    !scripts?.prestart && !scripts?.build;
+  const canStart=entry.length===1 && (wrongEntry || (has("startMissing") && !start &&
+    (!scripts || !Object.hasOwn(scripts,"start"))));
   const canBuild = has("buildMissing") && /^next start$/.test(start) &&
     scripts && !Object.hasOwn(scripts,"build");
   if ((canStart || canBuild) && manifest.length <= 128 * 1024 &&
@@ -70,7 +72,7 @@ function plan(ctx: Context, approval?: Approval): Fix[] {
     const text = decode(manifest);
     const id = canStart ? "start" : "build";
     const command = canStart ? "node " + entry[0] : "next build";
-    if (simpleManifest(text) && offer({id, file:"package.json", before:"",
+    if (simpleManifest(text) && offer({id, file:"package.json", before:wrongEntry ? "scripts.start = "+JSON.stringify(start) : "",
       after: "scripts." + id + " = " + JSON.stringify(command)})) {
       const updated = applyEdits(text, modify(text, ["scripts", id], command, {}));
       if (JSON.parse(updated).scripts[id] !== command) throw new Error();
@@ -84,8 +86,8 @@ function plan(ctx: Context, approval?: Approval): Fix[] {
     replace(".nvmrc", engine + "\n");
   }
 
-  const target = /^node\s+(?:\.\/)?((?:app|index|server)\.[cm]?js)$/.exec(start)?.[1]
-    ?? (canStart ? entry[0] : !start && files.has("server.js") ? "server.js" : undefined);
+  const target = canStart ? entry[0] : /^node\s+(?:\.\/)?((?:app|index|server)\.[cm]?js)$/.exec(start)?.[1]
+    ?? (!start && files.has("server.js") ? "server.js" : undefined);
   const data = target && sources.files.get(prefix + target);
   if (target && data && (has("fixedPort") || has("localOnly") || has("invalidPort"))) {
     const text = decode(data);

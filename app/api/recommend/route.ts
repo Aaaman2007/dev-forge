@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model: "gpt-4.1-mini", store:false, max_completion_tokens: 160,
         messages:[
-          {role:"system",content:"Choose an ordered subset of available repair tools to recommend for a beginner's first review. Start adds a Node start script for one candidate entry. Build adds next build for next start. Port reads the host PORT with a numeric fallback. Host allows a BIND_HOST override. Example documents likely required names with blank values. Version aligns .nvmrc to a declared major Node version. Prefer low-risk changes. Defer ambiguous runtime and network choices when the laptop version or binding policy is unknown. Never return duplicate tools. An empty list is allowed."},
+          {role:"system",content:"Choose an ordered subset of available repair tools to recommend for a beginner's first review. Manifest creates a minimal package.json when one entry is detected. Start adds a Node start script for one candidate entry. Build adds next build for next start. Port reads the host PORT with a numeric fallback. Host allows a BIND_HOST override. Example documents likely required names with blank values. Version aligns .nvmrc to a declared major Node version. Prefer low-risk changes. Defer ambiguous runtime and network choices when the laptop version or binding policy is unknown. Never return duplicate tools. An empty list is allowed."},
           {role:"user", content:JSON.stringify(ids)},
         ],
         response_format:{type:"json_schema",json_schema:{name:"repair_selection",strict:true,

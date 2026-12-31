@@ -1,3 +1,4 @@
+import { importIssues } from "./imports";
 import { prepareFixes, type Approval } from "./repairs";
 import type { Fix } from "./fix-types";
 import { detectIssues, type Issue } from "./issues";
@@ -11,6 +12,7 @@ import { MiB } from "./limits";
 const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
 
 export type ProjectResult = {
+  hasBuild?:boolean;
   status: "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
   title: string;
   next: string;
@@ -51,6 +53,28 @@ export class ProjectDetector {
   }
 
   result(approval?: Approval): ProjectResult {
+    if (!this.count) {
+      const entries=Array.from(this.files).filter(p=>/(^|\/)(app|server|index)\.[cm]?js$/.test(p));
+      if (entries.length===1) {
+        const path=entries[0];
+        const name=path.split("/").pop()!;
+        const prefix=path.slice(0,-name.length);
+        const root=prefix.slice(0,-1)||".";
+        const data=this.sources.select(root).files.get(path);
+        if(data && /\.listen\s*\(/.test(data.toString("utf8"))) {
+          const files=new Set(Array.from(this.files).filter(p=>p.startsWith(prefix)).map(p=>p.slice(prefix.length)));
+          const sources=this.sources.select(root);
+          const fields={private:true,scripts:{start:"node "+name}};
+          const after=JSON.stringify(fields,null,2)+"\n";
+          if (approval?.selected.has("manifest")) approval.edits.set(prefix+"package.json",Buffer.from(after));
+          return {status:"found",title:"Missing package.json",next:"Review the proposed manifest.",
+            root:sensitiveLabel(root)?undefined:root,runtime:this.runtime.result(root,{}),
+            environment:environmentReport(sources),databases:databaseFindings(sources,{}),
+            issues:[{code:"manifestMissing",priority:"fix"},...importIssues({},files,sources,prefix)],
+            fixes:[{id:"manifest",file:"package.json",before:"",after}]};
+        }
+      }
+    }
     if (!this.count) return {
       status: "missing", title: "We couldn’t find package.json",
       next: "Find the folder containing package.json on your laptop and zip that folder.",
@@ -95,6 +119,7 @@ export class ProjectDetector {
     const prefix = this.root === "." ? "" : this.root + "/";
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
     const issues = detectIssues(fields, files, sources, runtime, environment);
+    issues.push(...importIssues(fields,files,sources,prefix));
     const fixes = prepareFixes({prefix, fields, files, issues, sources, manifest: this.manifest,
       pin: this.runtime.pin(prefix)}, approval);
     return {
@@ -102,7 +127,7 @@ export class ProjectDetector {
       root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
       environment, runtime,
-      issues, fixes,
+      hasBuild: typeof (fields.scripts as Record<string,unknown>)?.build==="string", issues, fixes,
       next: "Check that this is the folder you use to run your app on your laptop.",
     };
   }

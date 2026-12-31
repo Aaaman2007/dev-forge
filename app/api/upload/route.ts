@@ -1,3 +1,4 @@
+import { directEnabled, launch } from "../../../lib/publish";
 import { canCreate, scanProof, headCommit, localBrowser, renderConfig } from "../../../lib/render";
 import { githubArchive } from "../../../lib/github";
 import { createHash } from "node:crypto";
@@ -85,8 +86,13 @@ export async function POST(request: Request) {
     }
     const { files: count, project } = await validateZip(input, signal);
     signal.throwIfAborted();
+    if (request.headers.has("x-launchpad-launch")) {
+      if (request.headers.get("x-launchpad-source")!==digest) return fail(409,"changed");
+      return await launch(request,input,project,signal);
+    }
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
+    if(directEnabled(request)) response.headers.set("X-Launchpad-Direct","on");
     if (enabled) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
     if (repo && commit && renderConfig()?.owner) {
       const proof=canCreate(project) && scanProof(repo,commit);

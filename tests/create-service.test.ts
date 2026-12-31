@@ -64,7 +64,7 @@ test("approval creates one Free service and follows its initial deploy",async()=
   fetch.mockResolvedValueOnce(new Response(sha))
     .mockResolvedValueOnce(Response.json({service,deployId:"dep-new"},{status:201}))
     .mockResolvedValueOnce(Response.json({id:"dep-new",commit:{id:sha},status:"live"}))
-    .mockResolvedValueOnce(Response.json(service));
+    .mockResolvedValueOnce(Response.json(service)).mockResolvedValueOnce(new Response("OK"));
   expect(await send("publish",preview.token)).toEqual({state:"building"});
   expect((await send("publish",preview.token)).state).toBe("uncertain");
   expect(await send("status",preview.token)).toEqual({state:"live",url});
