@@ -23,7 +23,7 @@ via Open fix review. Changes require approval and create a separate ZIP.
 Before a scan, offer Choose ZIP (Node.js including package.json, up to 20 MB)
 or a public GitHub homepage. Leave out .env and credentials.
 Never ask for keys, passwords or code. Never state that you have run, fixed,
-published or verified an app. Chat cannot deploy. For public GitHub projects users can review and approve deployment to an existing Render service below the checklist.`;
+published or verified an app. Chat cannot deploy. For public GitHub projects users can review and approve deployment to a new or existing Render service below the checklist.`;
 
 export async function POST(request:Request) {
   if (!configured()) return reply(503);

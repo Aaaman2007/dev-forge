@@ -4,9 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "../lib/messages";
 
 const copy={
+  createPreview:["Review new service","नई सेवा की जानकारी देखें","Nayi service dekho"],
+  createNow:["Create service and publish","सेवा बनाकर प्रकाशित करें","Service banao aur publish karo"],
+  workspace:["Render workspace","Render कार्यक्षेत्र","Render workspace"],
+  createReview:["Create a public Node.js service on Render’s Free plan. No paid fallback. Check Render’s limits and billing. Your app will run without private settings. Future automatic releases are off.",
+    "Render के Free प्लान पर सार्वजनिक Node.js सेवा बनेगी। किसी सशुल्क प्लान पर नहीं जाएँगे। सीमाएँ और बिलिंग जाँचें। निजी सेटिंग्स नहीं जुड़ेंगी। आगे अपने आप प्रकाशन बंद रहेगा।",
+    "Render ke Free plan par public Node.js service banegi. Paid plan par switch nahi hoga. Limits aur billing check karo. Private settings nahi judengi. Auto-deploy off rahega."],
+  unsupported:["For a new service, put package.json at the project’s top level, define npm start and resolve blocking warnings. Check GitHub again after fixing.",
+    "नई सेवा के लिए package.json मुख्य फ़ोल्डर में रखें, npm start जोड़ें और गंभीर चेतावनियाँ सुधारें। फिर GitHub जाँचें।",
+    "Nayi service ke liye package.json main folder mein rakho, npm start jodo aur serious warnings fix karo. Phir GitHub check karo."],
+  locked:["Builds are locked to this version. See setup before a later update.","बिल्ड इसी संस्करण तक सीमित है। अगले बदलाव से पहले गाइड पढ़ें।","Build isi version tak locked hai. Agle update se pehle guide dekho."],
   title:["Publish on Render","Render पर प्रकाशित करें","Render par publish karo"],
   zip:["Publish from a public GitHub project. Put your reviewed changes on GitHub without secrets, then check its link here.","बिना पासवर्ड के बदलाव सार्वजनिक GitHub प्रोजेक्ट में डालें और यहाँ उसका लिंक जाँचें।","Secrets hata kar changes public GitHub project mein daalo aur yahan link check karo."],
-  off:["Publishing is off. Connect your Render service using the setup guide, restart Launchpad and check again.","प्रकाशन बंद है। गाइड से Render सेवा जोड़ें, Launchpad फिर चलाएँ और जाँचें।","Publishing off hai. Guide se Render service jodo, Launchpad restart karke check karo."],
+  off:["Publishing is off. Connect your Render workspace or service using the setup guide, restart Launchpad and check again.","प्रकाशन बंद है। गाइड से Render सेवा जोड़ें, Launchpad फिर चलाएँ और जाँचें।","Publishing off hai. Guide se Render service jodo, Launchpad restart karke check karo."],
   guide:["Setup guide","सेटअप गाइड","Setup guide"],
   preview:["Review deployment","प्रकाशन की जानकारी देखें","Deployment dekho"],
   loading:["Checking Render…","Render पर जाँच जारी है…","Render check ho raha hai…"],
@@ -26,10 +36,12 @@ const copy={
 } as const;
 type State="preview"|"loading"|"review"|"building"|"paused"|"live"|"failed"|"changed"|"mismatch"|"uncertain"|"unavailable";
 type Action="preview"|"publish"|"status";
-export type Source={repo:string;commit:string|null};
+export type Source={repo:string;commit:string|null;create:string|null};
 
 export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
   const [state,setState]=useState<State>("preview");
+  const creating=!!source?.create;
+  const [owner,setOwner]=useState("");
   const [target,setTarget]=useState("");
   const [approved,setApproved]=useState(false);
   const [url,setUrl]=useState("");
@@ -46,13 +58,15 @@ export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
       if (action==="preview") {
         headers["x-launchpad-github"]=source.repo;
         headers["x-launchpad-commit"]=source.commit;
+        if (source.create) headers["x-launchpad-create"]=source.create;
       } else headers["x-launchpad-ticket"]=ticket.current;
-      if (action==="publish") headers["x-launchpad-confirm"]="publish-publicly";
+      if (action==="publish") headers["x-launchpad-confirm"]=source.create?"create-free-public":"publish-publicly";
       const r=await fetch("/api/deploy",{method:"POST",headers});
       const data=await r.json();
       if (data.state==="review") {
         ticket.current=data.token;
         setTarget(data.target);
+        setOwner(data.owner??"");
       } else if (data.state==="live") setUrl(data.url);
       if (["review","building","paused","live","failed","changed","mismatch","uncertain","unavailable"].includes(data.state))
         setState(data.state);
@@ -68,20 +82,27 @@ export default function Deploy({source,lang}:{source?:Source;lang:Language}) {
     return ()=>clearInterval(timer);
   },[state,run]);
 
+  const guide=<a className="text-blue-700 underline" target="_blank" rel="noopener noreferrer"
+    href="https://github.com/Aaaman2007/dev-forge/blob/phase-15-create-service/README.md#render-setup">{t("guide")}</a>;
   const button="mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600";
   return <section className="mt-5 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
     <h2 className="text-base font-bold">{t("title")}</h2>
-    {!source ? <p>{t("zip")}</p> : !source.commit ? <p>{t("off")} <a className="text-blue-700 underline" target="_blank" rel="noopener noreferrer"
-      href="https://github.com/Aaaman2007/dev-forge/blob/phase-14-render/README.md#render-setup">{t("guide")}</a></p>
-      : source.commit==="unknown" ? <p>{t("changed")}</p> : <>
+    {!source ? <p>{t("zip")}</p> : !source.commit ? <p>{t("off")} {guide}</p>
+      : source.commit==="unknown" ? <p>{t("changed")}</p>
+      : source.create==="unsupported" ? <p>{t("unsupported")} {guide}</p> : <>
         <p className="mt-1 break-all font-mono text-slate-600">{source.repo} · {source.commit.slice(0,12)}</p>
         {target && <p className="break-all font-semibold">→ {target}</p>}
-        {state==="preview" ? <button className={button} onClick={()=>run("preview")}>{t("preview")}</button>
-          : <p aria-live="polite" className="mt-2">{t(state)}</p>}
+        {state==="preview" ? <button className={button} onClick={()=>run("preview")}>{t(creating?"createPreview":"preview")}</button>
+          : <p aria-live="polite" className="mt-2">{t(state==="review" && creating?"createReview":state)}</p>}
         {state==="review" && <>
+          {creating && <div className="mt-3 space-y-2 rounded-xl bg-blue-50 p-3">
+            <p className="break-all">{t("workspace")} · {owner}</p>
+            <code className="block">npm install → npm run build --if-present → npm start</code>
+            <p>{t("locked")} {guide}</p>
+          </div>}
           <label className="mt-3 flex items-center gap-2"><input type="checkbox" className="size-5 shrink-0"
             checked={approved} onChange={e=>setApproved(e.target.checked)}/>{t("consent")}</label>
-          <button disabled={!approved} className={button} onClick={()=>run("publish")}>{t("publish")}</button>
+          <button disabled={!approved} className={button} onClick={()=>run("publish")}>{t(creating?"createNow":"publish")}</button>
         </>}
         {state==="paused" && <button className={button} onClick={()=>run("status")}>{t("retry")}</button>}
         {state==="live" && <a className="mt-2 block break-all font-semibold text-blue-700 underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>}

@@ -1,4 +1,4 @@
-import { headCommit, localBrowser, renderConfig } from "../../../lib/render";
+import { canCreate, scanProof, headCommit, localBrowser, renderConfig } from "../../../lib/render";
 import { githubArchive } from "../../../lib/github";
 import { createHash } from "node:crypto";
 import { validIds } from "../../../lib/fix-types";
@@ -88,6 +88,10 @@ export async function POST(request: Request) {
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
     if (enabled) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
+    if (repo && commit && renderConfig()?.owner) {
+      const proof=canCreate(project) && scanProof(repo,commit);
+      response.headers.set("X-Launchpad-Create",proof || "unsupported");
+    }
     response.headers.set("X-Launchpad-AI", process.env.LAUNCHPAD_AI === "1" && process.env.OPENAI_API_KEY ? "on" : "off");
     return response;
   } catch (error) {

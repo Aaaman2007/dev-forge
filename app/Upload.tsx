@@ -52,7 +52,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         if (source && result.project.issues?.length) {
           setOriginal({file:input, source, ai:response.headers.get("x-launchpad-ai") === "on"});
         }
-        setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit")} : undefined);
+        setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")} : undefined);
         setLink("");
         setProject(result.project);
         onReview(true);

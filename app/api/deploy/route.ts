@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { headCommit, localBrowser, render, renderConfig, service } from "../../../lib/render";
+import { createService, scanProof, serviceName, headCommit, localBrowser, render, renderConfig, service } from "../../../lib/render";
 import { repositoryId } from "../../../lib/repository";
 import { uploadBudget } from "../../../lib/admission";
 
 export const runtime="nodejs";
-type Job = {repo:string; commit:string; url:string; expires:number; id?:string; submitted?:boolean};
+type Job = {owner?:string; serviceId?:string; repo:string; commit:string; url:string; expires:number; id?:string; submitted?:boolean};
 const jobs=new Map<string,Job>();
 const admit=uploadBudget(12);
 const polls=uploadBudget(60);
@@ -13,7 +13,8 @@ function reply(state:string,status=200,details:Record<string,string>={}) {
 }
 
 export async function POST(request:Request) {
-  if (!renderConfig() || !localBrowser(request)) return reply("off",403);
+  const config=renderConfig();
+  if (!config || !localBrowser(request)) return reply("off",403);
   if (request.body && request.headers.get("content-length")!=="0") return reply("invalid",400);
   const action=request.headers.get("x-launchpad-action");
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);
@@ -26,24 +27,38 @@ export async function POST(request:Request) {
       const commit=request.headers.get("x-launchpad-commit");
       if (!repo || repositoryId("https://github.com/"+repo)!==repo ||
           !commit || !/^[a-f0-9]{40}$/.test(commit)) return reply("invalid",400);
+      if (config.owner) {
+        if (request.headers.get("x-launchpad-create")!==scanProof(repo,commit))
+          return reply("invalid",400);
+        const token=randomUUID();
+        jobs.set(token,{repo,commit,owner:config.owner,url:"",expires:now+10*60_000});
+        return reply("review",200,{token,target:serviceName(repo,config.owner),owner:config.owner});
+      }
       const url=await service(repo,signal);
       if (!url) return reply("mismatch",409);
       const token=randomUUID();
-      jobs.set(token,{repo,commit,url,expires:now+10*60_000});
+      jobs.set(token,{repo,commit,serviceId:config.id,url,expires:now+10*60_000});
       return reply("review",200,{token,target:new URL(url).hostname});
     }
     const token=request.headers.get("x-launchpad-ticket")??"";
     const job=jobs.get(token);
     if (!job) return reply("expired",409);
     if (action==="publish") {
-      if (request.headers.get("x-launchpad-confirm")!=="publish-publicly") return reply("invalid",400);
+      if (job.owner!==config.owner || job.serviceId!==config.id && !job.owner) return reply("mismatch",409);
+      if (request.headers.get("x-launchpad-confirm")!==(job.owner?"create-free-public":"publish-publicly")) return reply("invalid",400);
       if (job.submitted) return reply("uncertain",409);
       job.submitted=true;
-      if (await service(job.repo,signal)!==job.url) return reply("mismatch",409);
+      if (!job.owner && await service(job.repo,signal)!==job.url) return reply("mismatch",409);
       if (await headCommit(job.repo,signal)!==job.commit) return reply("changed",409);
       // Never retry a write. A lost response could mean Render already started the build.
       try {
-        const deploy=await render("/deploys",signal,job.commit);
+        const deploy=job.owner
+          ? await createService(job.repo,job.commit,job.owner,signal)
+          : await render("/deploys",signal,job.commit);
+        if (job.owner) {
+          job.serviceId=deploy.serviceId;
+          job.url=deploy.url;
+        }
         if (typeof deploy.id!=="string" || !/^dep-[a-z0-9]+$/.test(deploy.id)) return reply("uncertain",502);
         job.id=deploy.id;
         job.expires=Date.now()+60*60_000;
@@ -51,11 +66,12 @@ export async function POST(request:Request) {
       } catch { return reply("uncertain",502); }
     }
     if (action!=="status" || !job.id) return reply("invalid",400);
-    const deploy=await render("/deploys/"+job.id,signal);
+    if (!job.serviceId || job.owner!==config.owner) return reply("mismatch",409);
+    const deploy=await render("/deploys/"+job.id,signal,undefined,job.serviceId);
     if (deploy.id!==job.id || (deploy.commit?.id && deploy.commit.id!==job.commit))
       return reply("mismatch",409);
     if (deploy.status==="live") {
-      if (deploy.commit?.id!==job.commit || await service(job.repo,signal)!==job.url)
+      if (deploy.commit?.id!==job.commit || await service(job.repo,signal,job.serviceId)!==job.url)
         return reply("mismatch",409);
       return reply("live",200,{url:job.url});
     }

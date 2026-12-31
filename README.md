@@ -1,4 +1,4 @@
-# Launchpad · Publish a reviewed GitHub version on Render (Phase 14)
+# Launchpad · Create a Render web service from GitHub (Phase 15)
 
 ## Quick test
 
@@ -14,7 +14,28 @@ The example is a scanner fixture. Its session secret is still blank and the host
 
 ## Render setup
 
-This optional feature updates **one existing Render web service** from a public GitHub repository. It does not create a hosting account or service. If you only want to test Launchpad, leave it off. Running `npm test` uses simulated services and does not publish anything.
+Use Launchpad locally on your own laptop. The integration is off by default. It never publishes during analysis. Use `npm test` for simulated deployments without credentials. The local browser checks do not provide multi-user authentication. Do not enable Render on a public server, behind a proxy or through a tunnel.
+
+### Create a new service
+
+Start with a trusted public GitHub project. This first version supports one Node.js web app with package.json at the repository root and a detected npm start script. Resolve any “Fix first” items and warnings about exposed secrets. Review other warnings, especially the port and listening address. A ZIP alone cannot be published. Downloaded edits must be committed to GitHub before the next check.
+
+1. Copy your workspace ID from Settings in the [Render dashboard](https://dashboard.render.com/). In Account Settings create a private API key scoped to that workspace with permission to create and read web services and read deployments. See the [API guide](https://render.com/docs/api).
+2. Edit `.env.local` in Launchpad. Keep any existing AI settings. Remove or comment out RENDER_SERVICE_ID for creation mode. If set, it takes precedence and selects the existing service flow. Never paste keys into chat, the browser, GitHub or uploaded files.
+
+       LAUNCHPAD_RENDER=1
+       RENDER_OWNER_ID=your-workspace-id
+       RENDER_API_KEY=your-private-key
+
+3. Restart with `npm run dev -- --hostname 127.0.0.1`. Open the printed address and use **GitHub** to check your public repository. Below the checklist click **Review new service**. Verify the proposed name, workspace and GitHub version. **Stop here to preview.** This step does not create resources or verify your Render credentials.
+4. To publish, review the plan and [Render usage limits](https://render.com/docs/free). Check the consent box and choose **Create service and publish**. Render runs the project remotely and may use account resources. Launchpad requests the Free plan only, turns off automatic releases and sets BIND_HOST to 0.0.0.0. It creates no database and sends no private app settings. Apps that need them require further setup in Render.
+5. Keep this tab open to follow the initial build. A link appears only after Render reports the reviewed version live. Test it yourself. If the outcome is uncertain, check Render before repeating the request. A failed build can leave a service in the workspace. The generated name is stable per repository and workspace to avoid accidental duplicates.
+
+### Later releases of a newly created service
+
+The first build checks RENDER_GIT_COMMIT against the reviewed version before installing dependencies. This check stays in the service's build command. To allow a different version later, first make sure Auto-Deploy is Off, then replace the build command in Render with `npm install && npm run build --if-present` and save without deploying if offered. Set RENDER_SERVICE_ID locally to the new service ID and use the existing service flow below. Review the updated code before approving a release. A new service does not need to be created for each change.
+
+### Update an existing service
 
 1. Use a test web service you control, connected to the public project you trust. Check the root folder, build and start commands, private settings, and plan in [Render](https://dashboard.render.com/). Creating a service can itself start a deployment. Review any costs first. Set Auto-Deploy to Off if you want each release to wait for your approval. Launchpad does not change this setting.
 2. Copy the service ID beginning with `srv-` from its dashboard URL. In your [Render account settings](https://dashboard.render.com/u/settings), create a key limited to the intended workspace with permissions to read the service, trigger deployments and read their status. See the [Render API guide](https://render.com/docs/api).
