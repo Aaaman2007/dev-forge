@@ -4,3 +4,6 @@ export function vercelHost(input:string){
   const match=/^(?:https:\/\/)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app)\/?$/i.exec(input.trim());
   return match?.[1].toLowerCase();
 }
+export type Release={
+  id:string; name:string|null; phase:string; production:boolean; created:number|null;
+};

@@ -1,5 +1,6 @@
 "use client";
 import {useRef,useState,useEffect} from "react";
+import Releases from "./Releases";
 import {Live} from "./Timeline";
 import type {Language} from "../lib/messages";
 import {demoHost,vercelHost} from "../lib/live";
@@ -22,26 +23,40 @@ export default function LiveCheck({lang}:{lang:Language}){
   const [value,edit]=useState("");
   const [result,show]=useState<Result>();
   const [busy,wait]=useState(false);
+  const [selected,mark]=useState("");
   const controller=useRef<AbortController|null>(null);
-  useEffect(()=>()=>controller.current?.abort(),[]);
-  async function check(input:string){
-    const host=vercelHost(input);
-    if(!host)return show({state:"invalid"});
+  useEffect(()=>{
+    const reset=()=>{controller.current?.abort();mark("");show(undefined);edit("");wait(false);};
+    window.addEventListener("launchpad-account-change",reset);
+    return ()=>{controller.current?.abort();window.removeEventListener("launchpad-account-change",reset);};
+  },[]);
+  async function check(input:string,id?:string){
+    mark(id??"");const host=vercelHost(input);
+    if(!id && !host)return show({state:"invalid"});
     if(busy)return;
     wait(true);show(undefined);
     const current=controller.current=new AbortController();
     try{
-      const r=await fetch("/api/live",{method:"POST",headers:{"x-launchpad-host":host},signal:current.signal});
+      const headers:Record<string,string>=id?{"x-launchpad-deployment":id}:{"x-launchpad-host":host!};
+      const r=await fetch("/api/live",{method:"POST",headers,signal:current.signal});
       const data=await r.json();
-      if(!Object.hasOwn(copy,data.state) || (data.state==="verified" && data.url!=="https://"+host))throw Error();
+      if(current.signal.aborted)return;
+      if(!Object.hasOwn(copy,data.state))throw Error();
+      if(data.state==="verified"){
+        if(typeof data.url!=="string" || !vercelHost(data.url) || data.url!=="https://"+vercelHost(data.url) ||
+          (id?data.id!==id:data.url!=="https://"+host))throw Error();
+        edit(data.url);
+      }
       show(data);
     }catch{if(!current.signal.aborted)show({state:"unavailable"});}
-    finally{wait(false);}
+    finally{if(!current.signal.aborted)wait(false);}
   }
-  return <div className="space-y-3 text-left text-sm"><form className="space-y-3" onSubmit={e=>{e.preventDefault();void check(value);}}>
+  return <div className="space-y-3 text-left text-sm">
+    <Releases lang={lang} busy={busy} selected={selected} clear={()=>{mark("");show(undefined);}} select={id=>{edit("");void check("",id);}}/>
+    <form className="space-y-3" onSubmit={e=>{e.preventDefault();void check(value);}}>
     <label className="block font-semibold">{["Your Vercel website","आपकी Vercel वेबसाइट","Aapki Vercel website"][lang]}
       <input disabled={busy} type="text" inputMode="url" maxLength={120} autoComplete="off" spellCheck={false}
-        placeholder="https://my-app.vercel.app" value={value} onChange={e=>{edit(e.target.value);show(undefined);}}
+        placeholder="https://my-app.vercel.app" value={value} onChange={e=>{mark("");edit(e.target.value);show(undefined);}}
         className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-base font-normal"/>
     </label>
     <p className="text-slate-600">{["Checks your existing homepage without publishing. The public café demo works without signing in.","मौजूदा पेज जाँचें। कुछ प्रकाशित नहीं होगा। डेमो बिना लॉगिन के देखें।","Existing page check karo. Publish nahi hoga. Demo bina login ke chalta hai."][lang]}</p>

@@ -49,6 +49,7 @@ export default function Hosting({ lang }: { lang: Language }) {
   const [error, fail] = useState(false);
   const label = ["Connect Hosting Account", "होस्टिंग खाता जोड़ें", "Hosting account jodo"][lang];
   async function check() {
+    window.dispatchEvent(new Event("launchpad-account-change"));
     dialog.current?.showModal();
     wait(true);
     fail(false);

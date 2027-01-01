@@ -1,9 +1,10 @@
-# Launchpad · Upload, repair and deploy (Phase 23)
+# Launchpad · Upload, repair and deploy (Phase 24)
 
 ## Check an existing live link
 
 Run `npm ci` then `npm run dev -- --webpack --hostname 127.0.0.1` with Node 24 and open [Launchpad](http://127.0.0.1:3000). Select **Live link**.
 
+- After connecting Vercel, choose **Recent Vercel deployments** to see up to ten releases within the connected scope. Select one to recheck its status and test its public homepage. **Refresh deployments** reloads the list. No deployment is created.
 - **Check live café demo** reads the public Campus café homepage and checks for its menu heading. No token is needed. This is a real network check, separate from the offline simulation.
 - For another Vercel site, connect your account, enter its vercel.app homepage and choose **Check live link**. Launchpad checks the deployment status and alias with Vercel first. Any configured project restriction applies.
 - A successful check shows the homepage response time and provides **Open Website**, **Copy Link** and **QR Code**. Editing the input clears the prior result.
