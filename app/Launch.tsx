@@ -170,11 +170,17 @@ export default function Launch({
   const [start, begin] = useState(0);
   const [info, report] = useState<Info>({});
   const [destination, setDestination] = useState("");
+  const py=project.python;
+  const privateCheck=!!py && !!(py.settings.length || project.profile?.settings);
+  const [storage,confirmStorage]=useState(false);
+  const [settings,confirmSettings]=useState(false);
+  const approvedSetup=(!py?.sqlite||storage)&&(!privateCheck||settings);
+  if(py?.sqlite || privateCheck && !targets.vercel)direct=false;
   const available = direct || !!targets.railway || !!targets.netlify;
   const needsBackend = project.databases?.some((d) => d.value) || !!project.environment?.items.length;
   const server = needsBackend || !project.hasBuild;
   const canRender = render?.commit && render.commit !== "unknown" && render.create !== "unsupported";
-  const recommended =
+  const recommended = py?.sqlite || (py && targets.railway && !direct)?"Railway":
     targets.netlify && project.staticOutput && !needsBackend
       ? "Netlify"
       : server && canRender
@@ -254,7 +260,7 @@ export default function Launch({
   }, [state, failure, host, job]);
 
   async function submit() {
-    if (active.current || (real && (demo || !approved || !available))) return;
+    if (active.current || (real && (demo || !approved || !available || !approvedSetup))) return;
     active.current = true;
     setJob("");
     setDestination("");
@@ -272,6 +278,8 @@ export default function Launch({
       if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
       if (real) {
+        if(py?.sqlite && storage)headers["x-launchpad-storage"]="persistent-confirmed";
+        if(privateCheck && settings)headers["x-launchpad-private"]="confirmed";
         headers["x-launchpad-confirm"] = "publish-reviewed-files";
         headers["x-launchpad-dashboard"] = "1";
       }
@@ -317,6 +325,10 @@ export default function Launch({
           <>
             <h2 className="mt-2 text-xl font-bold">{t("preview")}</h2>
             <dl className="my-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 rounded-xl bg-slate-50 p-3 [overflow-wrap:anywhere]">
+              {py?<><dt>Python</dt><dd>{py.framework}</dd>
+                <dt>{messages.start[lang]}</dt><dd className="min-w-0">{host==="railway"?py.start:py.entry}</dd>
+                <dt>{messages.db[lang]}</dt><dd>{project.profile?.databases.join(", ")||messages.Unknown[lang]}</dd>
+                <dt>{messages.env[lang]}</dt><dd className="min-w-0">{py.settings.join(", ")||messages.Unknown[lang]}</dd></>:<>
               <dt>Node.js</dt>
               <dd>{nodeTarget(project) ?? project.runtime?.node.value ?? t("auto")}</dd>
               <dt>{t("build")}</dt>
@@ -336,12 +348,13 @@ export default function Launch({
               </dd>
               <dt>{messages.env[lang]}</dt>
               <dd>{project.environment?.items.map((i) => i.name).join(", ") || messages.Unknown[lang]}</dd>
+              </>}
             </dl>
             {host === "vercel" && <p>{t("detect")}</p>}
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
               <>
-                {!demo && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
+                {!demo && !py && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
                 {available && (
                   <label className="mt-3 block">
                     {["Hosting provider", "होस्टिंग सेवा", "Hosting provider"][lang]}
@@ -366,13 +379,16 @@ export default function Launch({
                       type="checkbox"
                       checked={real}
                       onChange={(e) => {
-                        setReal(e.target.checked);
+                        confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
                         setApproved(false);
                       }}
                     />
                     {t("direct")}
                   </label>
                 ) : (
+                  py ? <p className="text-slate-600 mt-3">{py.sqlite?
+                    ["Real publishing needs the original GitHub project and a matching Railway service with permanent storage. ZIP copies can only be simulated here.","असली प्रकाशन के लिए मूल GitHub प्रोजेक्ट और स्थायी स्टोरेज वाली Railway सेवा चाहिए। ZIP पर केवल अभ्यास होगा।","Real deploy ke liye original GitHub project aur permanent storage wali matching Railway service chahiye. ZIP par sirf simulation."][lang]:
+                    ["Connect a compatible Vercel project or a matching Railway GitHub service, then recheck your app.","Vercel प्रोजेक्ट या मिलती Railway GitHub सेवा जोड़कर दोबारा जाँचें।","Vercel project ya matching Railway GitHub service connect karke recheck karo."][lang]}</p> :
                   <a
                     className="mt-2 block text-blue-700 underline"
                     href="https://github.com/Aaaman2007/dev-forge/blob/phase-21-deployment-preflight/README.md#direct-hosting"
@@ -400,6 +416,8 @@ export default function Launch({
                     {host === "netlify" && " · " + project.staticOutput + "/ · HTML + assets"}
                   </p>
                 )}
+                {real && py?.sqlite && <label className="my-3 block"><input type="checkbox" checked={storage} onChange={e=>confirmStorage(e.target.checked)}/> {["I verified the SQLite file is on permanent storage.","मैंने जाँचा कि SQLite फ़ाइल स्थायी स्टोरेज पर है।","Maine SQLite file permanent storage par verify ki hai."][lang]}</label>}
+                {real && privateCheck && <label className="my-3 block"><input type="checkbox" checked={settings} onChange={e=>confirmSettings(e.target.checked)}/> {["I checked private settings on this host.","मैंने होस्ट पर निजी सेटिंग्स जाँची हैं।","Host par private settings check ki hain."][lang]}</label>}
                 {real ? (
                   <label className="mt-3 flex items-start gap-2 text-amber-900">
                     <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
@@ -411,7 +429,7 @@ export default function Launch({
                     {t("test")}
                   </label>
                 )}
-                <button className={button} disabled={real && !approved} onClick={submit}>
+                <button className={button} disabled={real && (!approved||!approvedSetup)} onClick={submit}>
                   {t(real ? "publish" : "simulate")}
                 </button>
               </>
@@ -437,7 +455,7 @@ export default function Launch({
                       (typeof file === "string"
                         ? file
                         : project.root === "."
-                          ? "Node.js"
+                          ? (py?.framework??"Node.js")
                           : (project.root ?? "Node.js"))
                     }
                     lang={lang}

@@ -31,6 +31,8 @@ const copy = {
     "मंज़ूरी पर वही ZIP फिर भेजकर अलग कॉपी बनेगी। मूल फ़ाइलें और उनमें मौजूद पासवर्ड कॉपी में भी रहेंगे। इसे निजी रखें।",
     "Approval par wahi ZIP phir bhejkar alag copy banegi. Baaki files aur secrets copy mein bhi rahenge. Ise private rakho."],
   failure:["Couldn’t create the copy. Check the original ZIP again.", "कॉपी नहीं बनी। मूल ZIP फिर जाँचें।", "Copy nahi bani. Original ZIP phir check karo."],
+  pythonDeps:["Add these libraries. Check compatible versions before publishing.","ये लाइब्रेरी जोड़ें। प्रकाशन से पहले संस्करण जाँचें।","Libraries add karo. Publish karne se pehle versions check karo."],
+  pythonStart:["Use a production server on the hosting port.","होस्ट के पोर्ट पर सर्वर चलाएँ।","Hosting port par production server chalao."],
   dependencies:["Restore package versions from package-lock.json. Verify each package before approving.","लॉक फ़ाइल से पैकेज जोड़ें। पहले नाम जाँचें।","Lock file se packages restore karo. Pehle naam verify karo."],
   manifest:["Create a minimal package.json. Original dependencies and scripts cannot be inferred.","मूल पैकेज और कमांड की पुष्टि करें। एक बुनियादी package.json बनेगा।","Basic package.json banega. Original packages aur scripts confirm karo."],
   start:["Add a start command for the candidate file. Confirm it starts your app.", "ऐप शुरू करने की कमांड जोड़ें। पहले फ़ाइल जाँचें।", "Start command jodo. Pehle entry file confirm karo."],

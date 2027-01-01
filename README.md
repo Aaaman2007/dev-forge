@@ -1,4 +1,25 @@
-# Launchpad · Upload, repair and deploy (Phase 25)
+# Launchpad · Upload, repair and deploy (Phase 26)
+
+## Python repair and deployment
+
+1. Run locally with Node 24 using the instructions below. Choose **GitHub**, paste https://github.com/Aaaman2007/todo-app and check it. With its current Flask factory and production Procfile, expect SQLite guidance and **Deploy My App**.
+2. To test repairs, upload a ZIP with a single app.py containing the example below. Open **Fix Errors & Add Missing Files**, review both additions and select **Approve & Recheck Copy**. Download the corrected ZIP. The original stays unchanged.
+3. Click **Deploy My App** and **Run simulation**. This only validates and packages files. No code runs, no hosting resource is created and no URL is returned.
+
+```python
+from flask import Flask
+app = Flask(__name__)
+
+@app.get("/")
+def home():
+    return "Hello"
+```
+
+The scanner looks for one top-level app in app.py, main.py, index.py or server.py, including simple Flask factory assignments. It checks common imports against a simple requirements.txt and proposes missing libraries without guessing versions. Review versions and dependencies before publishing. A separate requirements-dev.txt is ignored for production installs. A missing Procfile or recognized development command can be replaced with a Gunicorn or Uvicorn command on the hosting port. Other start commands may require manual review. Complex dependency files, ambiguous projects, Docker, Django and Streamlit do not receive automated publishing here.
+
+**Real hosting is optional and requires separate explicit approval.** For eligible projects without detected SQLite, the Vercel integration can send the reviewed files, including an approved copy. If private settings are detected, configure an existing project and verify settings privately first. Vercel uses its own entry detection. For Railway, use the original public GitHub project with an existing matching service and environment. Railway publishes the checked commit, never a local ZIP. Real releases use the existing status polling and public URL checks. Hosting may incur charges.
+
+**SQLite** requires a persistent volume mounted on the existing Railway service and the app configured to write the database there. For the example project, check DATABASE and SECRET_KEY privately. Launchpad requires user confirmation of storage and private settings and cannot inspect the volume or guarantee persistence. A repaired SQLite ZIP supports simulation and download only. ZIP packaging excludes common database files, private settings, virtual environments and caches. Review your code for embedded secrets before publishing.
 
 ## Check a project in another language
 
@@ -6,7 +27,7 @@ Run locally using the instructions below. Choose **GitHub** and paste the public
 
 - **Identification** uses the Linguist language catalog. Tests exercise at least one filename, extension or interpreter clue per programming language with matching data (586 entries in the locked version). Shared extensions can produce several candidates marked with a question mark. There is no guarantee of unique recognition. Console transcripts without identifying clues are excluded.
 - **Analysis** includes common framework names, build files, database and private setting hints, and hosting requirements in English, Hindi and Hinglish. Python checks cover Flask, Django, FastAPI and Streamlit imports and common dependency files. Other examples include Spring Boot, Rails, Laravel, ASP.NET Core, Go, Rust, Flutter, static websites and Docker. Multiple stacks may need separate app folders.
-- **Support limits** are shown on the results page. Only supported Node.js projects proceed to the existing repair and deployment flow. Other stacks get guidance and local project chat. The scanner cannot confirm that a dependency is installed, a service is reachable or a site will run.
+- **Support limits** are shown on the results page. Supported Node.js and selected Flask and FastAPI projects proceed to the existing repair and deployment flow. Other stacks get guidance and local project chat. The scanner cannot confirm that a dependency is installed, a service is reachable or a site will run.
 - **Privacy** — The additional scanner examines selected files in memory, up to 128 KiB per source or manifest and 2 MiB total, plus existing Node checks. It reports fixed labels, never runs uploaded code and clears its buffers after inspection. Avoid uploading secrets. An unrecognized project gets general guidance.
 
 Run `npm test` for the language matrix and archive, chat, and deployment regression tests.

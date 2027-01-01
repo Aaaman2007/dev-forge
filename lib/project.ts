@@ -1,3 +1,4 @@
+import {pythonProject,type PythonPlan} from "./python";
 import { LanguageScan, type Profile } from "./languages";
 import { importIssues } from "./imports";
 import { prepareFixes, type Approval } from "./repairs";
@@ -16,6 +17,7 @@ export type ProjectResult = {
   staticOutput?:string;
   hasBuild?:boolean;
   profile?:Profile;
+  python?:PythonPlan;
   status: "analysis" | "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
   title: string;
   next: string;
@@ -71,6 +73,7 @@ export class ProjectDetector {
     const profile=this.scan.result(this.count,this.manifest);
     const analysis:ProjectResult={status:"analysis",profile,title:"Project type detected",
       next:"Check the suggested hosting requirements before publishing."};
+    if(!this.count && profile.kind==="python")return pythonProject(profile,this.files,this.scan.pythonFiles,approval)??analysis;
     if(this.count===1 && profile.mixed)return analysis;
     if (!this.count && (profile.manifests.length || profile.kind==="python"))return analysis;
     if (!this.count) {

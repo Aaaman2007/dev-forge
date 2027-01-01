@@ -3,6 +3,7 @@
 import { archiveRequest, repositoryId } from "../lib/repository";
 import type {Source} from "./Deploy";
 import LiveCheck from "./LiveCheck";
+import PythonReport from "./PythonReport";
 import StackReport from "./StackReport";
 import Launch from "./Launch";
 import {blockers} from "../lib/workflow";
@@ -143,7 +144,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
   const steps = project ? reviewSteps(project,lang) : [];
   const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
-    count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai} file={file} uploading={busy}
+    count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai && !project?.python} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
@@ -183,11 +184,13 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         </div>
         {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
-        {project.profile && <StackReport profile={project.profile} lang={lang}/>}
-        <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
+        {project.python && corrected && <p role="status" className="mt-3 text-emerald-800">{f("checked")}</p>}
+        {project.python && <PythonReport project={project} lang={lang}/>}
+        {!project.python && project.profile && <StackReport profile={project.profile} lang={lang}/>}
+        {!project.python && <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
           {corrected && <strong className="mb-1 block">{f("checked")}</strong>}
           {flagged ? issueLabels.summary[lang]+" · "+flagged : issueLabels.clear[lang]}
-        </p>
+        </p>}
         {corrected && download && <a className="mt-3 inline-block font-semibold text-blue-700 underline" href={download} download="launchpad-copy.zip">{f("download")}</a>}
         {flagged>0 && rows(steps.filter(step=>!!step.priority))}
         {flagged>0 && original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
@@ -197,11 +200,11 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
-        <details className="mt-5" open={!flagged}>
+        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={project.python?undefined:deployment} review={showReview}/>}
+        {!project.python && <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}
-        </details>
+        </details>}
       </section>{chat}</>
     );
   }

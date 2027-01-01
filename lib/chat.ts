@@ -56,7 +56,7 @@ const groups = {
   port:["invalidPort","fixedPort","scanLimited"], host:["localOnly"], build:["buildMissing"],
   env:["publicSecret","settingMissing","configMissing"], db:[],
 } satisfies Record<string,IssueCode[]>;
-const topics = {dependencies:"build",manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
+const topics = {pythonDeps:"build",pythonStart:"start",dependencies:"build",manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
 
 export function makeTurn(topic:Topic, done:Set<number>, count:number, previous?:Turn):Turn {
   if (topic !== "first" && topic !== "next") return {topic};
@@ -69,6 +69,15 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
   const {topic,ranked} = turn;
   const steps = project ? reviewSteps(project,lang) : [];
   const select = (en:string,hi:string,mix:string) => [en,hi,mix][lang];
+  if(project?.python && !["zip","github","privacy","cost"].includes(topic)){
+    const py=project.python;
+    if(topic==="db")return [project.profile!.databases.join(", ")||select("Unknown","पता नहीं","Unknown"),guidance(project.profile!,lang).storage].filter(Boolean).join(" ");
+    if(topic==="env")return py.settings.join(", ")||select("Check your private settings.","निजी सेटिंग्स जाँचें।","Private settings check karo.");
+    if(topic==="start"||topic==="port")return py.start;
+    if(project.fixes?.length)return select("Open Fix Errors & Add Missing Files. Review each change before approving a copy.","सुधार खोलें। कॉपी बनाने से पहले हर बदलाव जाँचें।","Fixes kholo aur copy approve karne se pehle changes dekho.");
+    if(project.issues?.length)return select("Review the Python configuration manually.","Python की सेटिंग्स खुद जाँचें।","Python settings manually check karo.");
+    return select("Choose Deploy My App and run a simulation.","ऐप डिप्लॉय करें चुनकर अभ्यास चलाएँ।","Deploy My App se simulation chalao.");
+  }
   if(project?.profile && project.status!=="found" && !["zip","github","privacy","cost"].includes(topic)){
     const p=project.profile;
     const {host,storage,dependency,limit}=guidance(p,lang);
