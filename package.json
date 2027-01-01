@@ -10,13 +10,15 @@
     "test": "vitest run",
     "demo:database": "node scripts/database-demo.mjs",
     "demo:environment": "node scripts/environment-demo.mjs",
-    "demo:issues": "node scripts/issues-demo.mjs"
+    "demo:issues": "node scripts/issues-demo.mjs",
+    "test:browser": "node scripts/test-browser.mjs"
   },
   "dependencies": {
     "acorn": "^8.19.2",
     "fflate": "^0.8.4",
     "jsonc-parser": "^3.3.1",
     "next": "^16.5.3",
+    "playwright-core": "^1.66.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

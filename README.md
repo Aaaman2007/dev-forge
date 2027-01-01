@@ -1,4 +1,4 @@
-# Launchpad · Upload, repair and deploy (Phase 18)
+# Launchpad · Upload, repair and deploy (Phase 20)
 
 ## Try the complete workflow without publishing
 
@@ -278,3 +278,35 @@ Each check requires a successful GET and the literal text within the first 128 K
 **Fix and Redeploy** selects available repairs that match a recognized failure category. Optional AI planning only receives the category and matching tool names. Review the proposed edits, approve the copy and reassess the result before a new release. Unrecognized failures can still need manual changes. No publishing or paid retries occur automatically.
 
 The automated tests and local integration check use simulated provider responses. A real installation, permissions and public deployment must be verified separately with an authorized account.
+
+## Phase 20 · Repair and verification
+
+Start with the simulation at the top of this file. Use Node 24 and run `npm ci`, `npm test`, `npm run typecheck` and `npm run build`. To test browser interactions without publishing, install Chromium and run `npm run test:browser`. Set CHROMIUM_PATH if Chromium is installed outside /usr/bin/chromium. The test uses a built-in loopback page with a form, button, navigation, API assertion and intentional mismatch. It does not load an upload, use hosting credentials or require a deployed app.
+
+### Repair review
+
+Optional AI selection now checks the recommended fixes for review. The user approves the proposed edits before Launchpad creates and rechecks a separate ZIP. For undeclared imports, Launchpad can restore a direct dependency from an npm v2/v3 lockfile up to 2 MiB. It checks the root version range, matching installed version, registry URL and integrity field shape. This is static evidence only. Confirm the package and its trustworthiness before approval. Conflicting, unsupported, private or transitive-only records are skipped. Missing program logic, secrets and unverifiable versions need manual review. The model cannot execute uploaded code or deploy changes.
+
+### Browser checks on a trusted public release
+
+The optional live browser runner needs Chromium with sandbox support on the Launchpad server. In .env.local set the exact trusted HTTPS provider origin with no trailing slash. Restart before the release check. Use only a dedicated test app with synthetic data and safe read-only routes. Example settings follow.
+
+    CHROMIUM_PATH=/usr/bin/chromium
+    LAUNCHPAD_BROWSER_ORIGIN=https://your-approved-site.netlify.app
+    LAUNCHPAD_BROWSER_STEPS='[{"action":"fill","label":"Name","text":"Demo"},{"action":"click","label":"Preview"},{"action":"visible","text":"Hello Demo"},{"action":"click","label":"Continue"},{"action":"visible","text":"Next page"},{"action":"api","path":"/health/database","text":"ready"}]'
+
+Select **Run browser checks** under a verified link and confirm. The runner opens the homepage, then runs up to 12 configured steps. Use open with a path to navigate directly. A click uses the accessible button or link name. API checks compare the trimmed response body with the expected text. A database readiness check depends on the app exposing a safe public endpoint. Launchpad never connects directly to a production database. Without custom steps, only page rendering is checked. The runner stops on a failure. Authentication, payments, writes, third-party resources and unconfigured business flows are outside this test. Browser requests are restricted to same-origin GETs and service workers are disabled. Browser isolation is not a substitute for trusting the target. Hosted traffic can consume quotas. Keep these checks off until authorized.
+
+### Railway sign-in and provider usage
+
+The existing token setup remains available. For Railway OAuth use a registered client with the exact loopback redirect if supported. Set RAILWAY_SERVICE_ID and RAILWAY_ENVIRONMENT_ID for the existing test target and add the following settings locally.
+
+    RAILWAY_CLIENT_ID=your-client-id
+    RAILWAY_CLIENT_SECRET=your-client-secret
+    RAILWAY_REDIRECT_URI=http://127.0.0.1:3000/api/railway
+
+Restart on the matching origin. Choose **Connect Hosting Account**, select Railway, review the project access request and rescan after connecting. Credentials stay on the local server. Sessions expire within one hour. Disconnecting clears the local session. Remove any fallback token to turn off access completely. Render and Netlify still use server-side credentials.
+
+The panel requests available Netlify bandwidth figures, a Render service bandwidth sample, Railway project CPU and memory measurements, and Vercel team charges. Availability depends on provider access and response format. Usage is displayed separately from charges. No price is inferred from usage. Public plan examples are dated snapshots. Always check current account terms before authorizing a release.
+
+Provider integration tests use mock responses. A real account, billing permissions and a public URL have not been verified. No public release is needed for the local tests.

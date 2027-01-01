@@ -1,10 +1,11 @@
+import {bandwidth,renderUsage,railwayUsage} from "./usage";
 import {totals} from "./billing";
 import {credentials,authMode} from "./vercel-session";
 import { renderConfig, localBrowser } from "./render";
 import { diagnose } from "./diagnosis";
 
 export type Host = "vercel" | "railway" | "netlify" | "render";
-const valid = (s?: string) => !!s && /^[a-zA-Z0-9_-]{1,100}$/.test(s);
+const valid = (s?: string) => typeof s==="string" && /^[a-zA-Z0-9_-]{1,100}$/.test(s);
 const env = process.env;
 export function configured(host: Host) {
   switch (host) {
@@ -31,7 +32,7 @@ export function provider(host: Host, path: string, signal: AbortSignal, method =
   const [base, key] = {
     vercel: ["https://api.vercel.com", credentials()?.token],
     netlify: ["https://api.netlify.com/api/v1", env.NETLIFY_AUTH_TOKEN],
-    railway: ["https://backboard.railway.com/graphql/v2", env.RAILWAY_API_TOKEN],
+    railway: ["https://backboard.railway.com/graphql/v2", credentials("railway")?.token],
     render: ["https://api.render.com/v1", env.RENDER_API_KEY],
   }[host];
   if (!configured(host)) throw Error();
@@ -101,8 +102,9 @@ async function verify(host: Host, signal: AbortSignal) {
       const { id, owner } = renderConfig()!;
       const data = await json(await provider(host, id ? "/services/" + id : "/owners/" + owner, signal));
       if (data.id !== (id ?? owner)) throw Error();
+      const usage=id?await provider(host,"/metrics/bandwidth?resource="+id,signal).then(json).then(renderUsage).catch(()=>undefined):undefined;
       return {
-        account: label(data.ownerId ?? data.id),
+        usage, account: label(data.ownerId ?? data.id),
         target: label(data.name),
         plan: label(data.serviceDetails?.plan),
       };
@@ -110,8 +112,9 @@ async function verify(host: Host, signal: AbortSignal) {
     case "netlify": {
       const site = await json(await provider(host, "/sites/" + env.NETLIFY_SITE_ID, signal));
       if (site.id !== env.NETLIFY_SITE_ID) throw Error();
+      const usage=valid(site.account_id)?await provider(host,"/accounts/"+site.account_id+"/bandwidth",signal).then(json).then(bandwidth).catch(()=>undefined):undefined;
       return {
-        account: label(site.account_slug ?? site.account_id),
+        usage, account: label(site.account_slug ?? site.account_id),
         target: label(site.name),
         plan: label(site.plan),
       };
@@ -119,7 +122,12 @@ async function verify(host: Host, signal: AbortSignal) {
     case "railway": {
       const service = await railwayService(signal);
       if (!service?.serviceName) throw Error();
-      return { account: label(env.RAILWAY_SERVICE_ID), target: label(service.serviceName) };
+      const usage=await railway("query($id:String!){service(id:$id){projectId}}",{id:env.RAILWAY_SERVICE_ID},signal).then(async r=>{
+        if(!valid(r.service?.projectId))return;
+        const data=await railway("query($id:String!){usage(projectId:$id,measurements:[CPU_USAGE,MEMORY_USAGE_GB]){measurement value}}",{id:r.service.projectId},signal);
+        return railwayUsage(data.usage);
+      }).catch(()=>undefined);
+      return { usage,account: label(env.RAILWAY_SERVICE_ID), target: label(service.serviceName) };
     }
   }
 }
@@ -138,7 +146,7 @@ export async function connections(req: Request) {
         }
       }),
     ),
-    { headers: { "Cache-Control": "no-store","X-Launchpad-Auth":authMode(req) } },
+    { headers: { "Cache-Control": "no-store","X-Launchpad-Auth":authMode(req),"X-Launchpad-Railway-Auth":authMode(req,"railway") } },
   );
 }
 

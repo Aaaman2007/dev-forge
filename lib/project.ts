@@ -34,12 +34,21 @@ export class ProjectDetector {
   private root = "";
   private manifest?: Buffer;
   private offset = 0;
+  private lock?:{path:string;data:Buffer};
+  private locks=0;
 
   begin(path: string, size: number) {
     this.files.add(path);
     const parts = path.split("/");
     const name = parts.pop()!;
     if (parts.some(p => ignored.has(p.toLowerCase()))) return;
+    if(name==="package-lock.json"){
+      if(++this.locks!==1 || size>2*MiB)return;
+      const data=Buffer.alloc(size);
+      this.lock={path,data};
+      let offset=0;
+      return (chunk:Buffer)=>{data.set(chunk,offset);offset+=chunk.length;};
+    }
     if (name !== "package.json") {
       const runtime = this.runtime.begin(path, name, size);
       return runtime ?? this.sources.begin(path, size);
@@ -121,8 +130,10 @@ export class ProjectDetector {
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
     const staticDirs=["dist","build","out"].filter(path=>files.has(path+"/index.html"));
     const issues = detectIssues(fields, files, sources, runtime, environment);
-    issues.push(...importIssues(fields,files,sources,prefix));
-    const fixes = prepareFixes({prefix, fields, files, issues, sources, manifest: this.manifest,
+    const undeclared=new Set<string>();
+    issues.push(...importIssues(fields,files,sources,prefix,undeclared));
+    const lock=this.locks===1 && this.lock?.path===prefix+"package-lock.json"?this.lock.data:undefined;
+    const fixes = prepareFixes({lock,undeclared,prefix, fields, files, issues, sources, manifest: this.manifest,
       pin: this.runtime.pin(prefix)}, approval);
     return {
       status: "found", title: "We found a likely Node.js project",
@@ -140,5 +151,6 @@ export class ProjectDetector {
     this.sources.clear();
     this.runtime.clear();
     this.manifest?.fill(0);
+    this.lock?.data.fill(0);
   }
 }

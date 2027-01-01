@@ -137,7 +137,7 @@ type State =
   | "unverified";
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
-  targets: Record<Direct|"account", string>;
+  targets: Record<Direct|"account"|"railwayAccount", string>;
   fixed: boolean;
   ai: boolean;
   reset: () => void;
@@ -264,6 +264,7 @@ export default function Launch({
         "x-launchpad-source": source,
         "x-launchpad-launch": real ? host : "simulate",
       };
+      if(real && host==="railway" && targets.railwayAccount)headers["x-launchpad-account"]=targets.railwayAccount;
       if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
       if (real) {

@@ -4,7 +4,7 @@ import {tokens,type Sources} from "./sources";
 import type {Issue} from "./issues";
 
 // Inspect literal imports only. Never resolve modules on the server.
-export function importIssues(fields:Record<string,unknown>,files:Set<string>,sources:Sources,prefix:string):Issue[] {
+export function importIssues(fields:Record<string,unknown>,files:Set<string>,sources:Sources,prefix:string,undeclared=new Set<string>()):Issue[] {
   const known=new Set<string>();
   for (const key of ["dependencies","devDependencies","optionalDependencies","peerDependencies"]) {
     const section=fields[key];
@@ -25,7 +25,7 @@ export function importIssues(fields:Record<string,unknown>,files:Set<string>,sou
             missing.add("importMissing");
         } else if (/^(?:@[\w.-]+\/)?[a-z\d][\w.-]*(?:\/|$)/i.test(ref) && !isBuiltin(ref)) {
           const pkg=ref.split("/").slice(0,ref.startsWith("@")?2:1).join("/");
-          if(!known.has(pkg)) missing.add("dependencyMissing");
+          if(!known.has(pkg)){missing.add("dependencyMissing");undeclared.add(pkg);}
         }
       }
       before=prev;

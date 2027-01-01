@@ -1,11 +1,12 @@
 import {AsyncLocalStorage} from "node:async_hooks";
-import {randomBytes} from "node:crypto";
+import {randomBytes,createHash} from "node:crypto";
 import {localBrowser} from "./render";
 
-type Session={binding:string;token:string;team?:string;expires:number};
-type Store={sessions:Map<string,Session>;pending:Map<string,{origin:string;nonce:string;expires:number}>;scope:AsyncLocalStorage<Session|undefined>};
+type Provider="vercel"|"railway";
+type Session={host:Provider;binding:string;token:string;team?:string;expires:number};
+type Store={sessions:Map<string,Session>;pending:Map<string,{host:Provider;verifier:string;origin:string;nonce:string;expires:number}>;scope:AsyncLocalStorage<Partial<Record<Provider,Session>>>};
 const globalStore=globalThis as typeof globalThis & {launchpadVercel?:Store};
-const store=globalStore.launchpadVercel??={sessions:new Map(),pending:new Map(),scope:new AsyncLocalStorage<Session|undefined>()};
+const store=globalStore.launchpadVercel??={sessions:new Map(),pending:new Map(),scope:new AsyncLocalStorage<Partial<Record<Provider,Session>>>()};
 const nonce=()=>randomBytes(32).toString("hex");
 function clean(){
   for(const map of [store.sessions,store.pending]) for(const [key,item] of map) if(item.expires<=Date.now()) map.delete(key);
@@ -15,63 +16,82 @@ function cookie(req:Request,key:string){
 }
 export function withSession<T>(req:Request,fn:()=>T){
   clean();
-  const session=localBrowser(req)?store.sessions.get(cookie(req,"lp_host")):undefined;
-  return store.scope.run(session,fn);
+  const scoped:Partial<Record<Provider,Session>>={};
+  if(localBrowser(req)) for(const host of ["vercel","railway"] as const){
+    const session=store.sessions.get(cookie(req,key(host)));
+    if(session?.host===host)scoped[host]=session;
+  }
+  return store.scope.run(scoped,fn);
 }
-export const sessionBinding=()=>store.scope.getStore()?.binding??"";
-export function credentials(){
-  const session=store.scope.getStore();
-  if(session) return session;
+const key=(host:Provider)=>host==="vercel"?"lp_host":"lp_railway";
+export const sessionBinding=(host:Provider="vercel")=>store.scope.getStore()?.[host]?.binding??"";
+export function credentials(host:Provider="vercel"){
+  const session=store.scope.getStore()?.[host];
+  if(session)return session;
+  if(host==="railway")return process.env.LAUNCHPAD_RAILWAY==="1" && process.env.RAILWAY_API_TOKEN?
+    {token:process.env.RAILWAY_API_TOKEN,team:undefined}:undefined;
   if(process.env.LAUNCHPAD_VERCEL==="1" && process.env.VERCEL_TOKEN)
     return {token:process.env.VERCEL_TOKEN,team:process.env.VERCEL_TEAM_ID};
 }
-function config(){
+function config(host:Provider){
+  if(host==="railway"){
+    const {RAILWAY_CLIENT_ID:id,RAILWAY_CLIENT_SECRET:secret,RAILWAY_REDIRECT_URI:uri}=process.env;
+    if(id && secret && uri && /^http:\/\/127\.0\.0\.1(:\d+)?\/api\/railway$/.test(uri))return {id,secret,uri,slug:""};
+    return;
+  }
   const {VERCEL_CLIENT_ID:id,VERCEL_CLIENT_SECRET:secret,VERCEL_INTEGRATION_SLUG:slug,VERCEL_REDIRECT_URI:uri}=process.env;
   if(id && secret && slug && /^[a-z0-9-]+$/.test(slug) && uri && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api\/vercel$/.test(uri))
     return {id,secret,slug,uri};
 }
-export function authMode(req:Request){
-  return store.scope.getStore()?"session":config()?.uri===req.headers.get("origin")+"/api/vercel"?"ready":"off";
+export function authMode(req:Request,host:Provider="vercel"){
+  return sessionBinding(host)?"session":config(host)?.uri===req.headers.get("origin")+"/api/"+host?"ready":"off";
 }
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer"};
 function set(res:Response,key:string,value:string,age:number){
   res.headers.append("Set-Cookie",key+"="+value+"; Path=/api; HttpOnly; SameSite=Lax; Max-Age="+age);
   return res;
 }
-export function begin(req:Request){
+export function begin(req:Request,host:Provider="vercel"){
   clean();
   if(!localBrowser(req)) return new Response(null,{status:403});
   if(req.headers.get("x-launchpad-action")==="disconnect"){
-    store.sessions.delete(cookie(req,"lp_host"));
-    return set(Response.json({ok:true},{headers}),"lp_host","",0);
+    store.sessions.delete(cookie(req,key(host)));
+    return set(Response.json({ok:true},{headers}),key(host),"",0);
   }
-  const c=config();
-  if(!c || c.uri!==req.headers.get("origin")+"/api/vercel" || store.pending.size>=30) return new Response(null,{status:400});
+  const c=config(host);
+  if(!c || c.uri!==req.headers.get("origin")+"/api/"+host || store.pending.size>=30) return new Response(null,{status:400});
   const state=nonce(),binding=nonce();
-  store.pending.set(state,{nonce:binding,origin:new URL(c.uri).origin,expires:Date.now()+600000});
-  return set(Response.json({url:"https://vercel.com/integrations/"+c.slug+"/new?state="+state},{headers}),"lp_state",binding,600);
+  const verifier=nonce();
+  store.pending.set(state,{host,verifier,nonce:binding,origin:new URL(c.uri).origin,expires:Date.now()+600000});
+  const params=new URLSearchParams({client_id:c.id,redirect_uri:c.uri,response_type:"code",scope:"openid project:member",
+    state,code_challenge_method:"S256",code_challenge:createHash("sha256").update(verifier).digest("base64url")});
+  const url=host==="railway"?"https://backboard.railway.com/oauth/auth?"+params:"https://vercel.com/integrations/"+c.slug+"/new?state="+state;
+  return set(Response.json({url},{headers}),"lp_state",binding,600);
 }
-export async function callback(req:Request){
+export async function callback(req:Request,host:Provider="vercel"){
   clean();
-  const c=config(),url=new URL(req.url);
+  const c=config(host),url=new URL(req.url);
   const state=url.searchParams.get("state")??"",code=url.searchParams.get("code");
   const pending=store.pending.get(state);
-  if(!c || !pending || req.headers.get("host")!==new URL(c.uri).host || pending.origin!==new URL(c.uri).origin ||
+  if(!c || !pending || pending.host!==host || req.headers.get("host")!==new URL(c.uri).host || pending.origin!==new URL(c.uri).origin ||
     cookie(req,"lp_state")!==pending.nonce) return new Response("Invalid or expired connection.",{status:400,headers});
   store.pending.delete(state);
   const finish=(ok:boolean)=>set(new Response(null,{status:303,headers:{...headers,Location:pending.origin+"/?hosting="+(ok?"connected":"failed")}}),"lp_state","",0);
   if(!code || code.length>2048) return finish(false);
   try{
-    const r=await fetch("https://api.vercel.com/v2/oauth/access_token",{method:"POST",redirect:"error",cache:"no-store",
-      body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,redirect_uri:c.uri}),signal:AbortSignal.timeout(12000)});
+    const railway=host==="railway";
+    if(railway && url.searchParams.get("iss")!=="https://backboard.railway.com")return finish(false);
+    const r=await fetch(railway?"https://backboard.railway.com/oauth/token":"https://api.vercel.com/v2/oauth/access_token",{method:"POST",redirect:"error",cache:"no-store",
+      headers:railway?{Authorization:"Basic "+Buffer.from(c.id+":"+c.secret).toString("base64")}:undefined,
+      body:railway?new URLSearchParams({grant_type:"authorization_code",code,redirect_uri:c.uri,code_verifier:pending.verifier}):new URLSearchParams({client_id:c.id,client_secret:c.secret,code,redirect_uri:c.uri}),signal:AbortSignal.timeout(12000)});
     if(!r.ok) return finish(false);
     const data=await r.json();
     if(typeof data.access_token!=="string" || !data.access_token || data.team_id!=null && !/^team_[a-zA-Z0-9]+$/.test(data.team_id)) return finish(false);
     const seconds=Math.min(3600,Number(data.expires_in??3600));
     if(!Number.isFinite(seconds) || seconds<1) return finish(false);
-    store.sessions.delete(cookie(req,"lp_host"));
+    store.sessions.delete(cookie(req,key(host)));
     const sid=nonce();
-    store.sessions.set(sid,{binding:nonce(),token:data.access_token,team:data.team_id??undefined,expires:Date.now()+seconds*1000});
-    return set(finish(true),"lp_host",sid,Math.floor(seconds));
+    store.sessions.set(sid,{host,binding:nonce(),token:data.access_token,team:data.team_id??undefined,expires:Date.now()+seconds*1000});
+    return set(finish(true),key(host),sid,Math.floor(seconds));
   }catch{return finish(false);}
 }

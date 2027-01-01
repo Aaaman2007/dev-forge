@@ -1,3 +1,5 @@
+import {satisfies} from "semver";
+import {sensitiveLabel} from "./privacy";
 import { parse } from "acorn";
 import { applyEdits, modify, parseTree, type Node } from "jsonc-parser";
 import type { Issue } from "./issues";
@@ -6,6 +8,7 @@ import type { Fix, FixId } from "./fix-types";
 
 export type Approval = { selected: Set<FixId>; edits: Map<string, Buffer> };
 type Context = {
+  lock?:Buffer;undeclared?:Set<string>;
   prefix: string; files: Set<string>; sources: Sources; manifest: Buffer;
   fields: Record<string, unknown>; issues: Issue[]; pin?: string;
 };
@@ -47,6 +50,33 @@ function listener(text: string) {
   return calls.length === 1 ? calls[0] : undefined;
 }
 
+// Only restore direct production dependencies already declared by the root lock entry.
+// Reject aliases, transitive-only packages, custom registries and incomplete evidence.
+function lockedDependencies(ctx:Context){
+  if(!ctx.lock || !ctx.undeclared?.size || ctx.undeclared.size>20 || ctx.manifest.length>128*1024)return [];
+  const deps=ctx.fields.dependencies;
+  if(deps!==undefined && (!deps || typeof deps!=="object" || Array.isArray(deps)))return [];
+  try{
+    const lock=JSON.parse(decode(ctx.lock));
+    if(![2,3].includes(lock.lockfileVersion) || !lock.packages?.[""]?.dependencies)return [];
+    const root=lock.packages[""];
+    if(root.name && ctx.fields.name && root.name!==ctx.fields.name)return [];
+    const result:[string,string][]=[];
+    for(const name of ctx.undeclared){
+      if(!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name) ||
+        sensitiveLabel(name) || Object.hasOwn(Object.prototype,name) || name==="prototype")continue;
+      const range=root.dependencies[name],record=lock.packages["node_modules/"+name];
+      if(typeof range!=="string" || !/^[~^]?\d+\.\d+\.\d+$/.test(range) ||
+        !record || record.link || record.dev || record.hasInstallScript ||
+        typeof record.version!=="string" || !satisfies(record.version,range) ||
+        record.resolved!=="https://registry.npmjs.org/"+name+"/-/"+name.split("/").at(-1)+"-"+record.version+".tgz" ||
+        typeof record.integrity!=="string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(record.integrity))continue;
+      result.push([name,range]);
+    }
+    return result;
+  }catch{return [];}
+}
+
 function plan(ctx: Context, approval?: Approval): Fix[] {
   const {issues, fields, manifest, prefix, files, sources} = ctx;
   const has = (code: Issue["code"]) => issues.some(issue => issue.code === code);
@@ -78,6 +108,17 @@ function plan(ctx: Context, approval?: Approval): Fix[] {
       if (JSON.parse(updated).scripts[id] !== command) throw new Error();
       replace("package.json", updated);
     }
+  }
+  const dependencies=lockedDependencies(ctx);
+  if(dependencies.length && simpleManifest(decode(manifest)) &&
+    offer({id:"dependencies",file:"package.json",before:"",after:dependencies.map(([name,range])=>"dependencies."+name+" = "+range).join("\n")})){
+    const previous=approval?.edits.get(prefix+"package.json");
+    let text=decode(previous??manifest);
+    for(const [name,range] of dependencies) text=applyEdits(text,modify(text,["dependencies",name],range,{}));
+    const checked=JSON.parse(text);
+    if(dependencies.some(([name,range])=>checked.dependencies[name]!==range))throw Error();
+    previous?.fill(0);
+    replace("package.json",text);
   }
   const engine = (fields.engines as {node?:unknown} | undefined)?.node;
   if (has("nodeConflict") && typeof engine === "string" && /^\d{1,3}$/.test(engine) &&

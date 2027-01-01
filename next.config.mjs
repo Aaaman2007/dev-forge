@@ -1,4 +1,5 @@
 export default {
+  serverExternalPackages: ["playwright-core"],
   devIndicators: false,
   poweredByHeader: false,
   async headers() {

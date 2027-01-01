@@ -63,7 +63,7 @@ export async function launch(
   commit?: string,
 ) {
   const mode = request.headers.get("x-launchpad-launch");
-  if(mode==="vercel" && (request.headers.get("x-launchpad-account")??"")!==sessionBinding())return reply("blocked");
+  if((mode==="vercel"||mode==="railway") && (request.headers.get("x-launchpad-account")??"")!==sessionBinding(mode))return reply("blocked");
   const real = mode !== "simulate";
   const building = (id: string, name?: string) =>
     reply(

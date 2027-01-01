@@ -22,7 +22,7 @@ const copy={
     "Dobara publish karne se pehle changes check karo. Kuch change ya retry nahi hua."],
   clear:["Clear result","नतीजा हटाएँ","Result hatao"],
 } as const;
-const matching:Partial<Record<Cause,FixId[]>>={start:["start"],build:["build"],version:["version"],port:["port","host"]};
+const matching:Partial<Record<Cause,FixId[]>>={module:["dependencies"],start:["start"],build:["build"],version:["version"],port:["port","host"]};
 type Props={lang:Language; ticket?:string; fixes?:FixId[]; review?:(cause?:Cause)=>void};
 
 export default function FailureHelp({lang,ticket,fixes,review}:Props) {

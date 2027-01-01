@@ -1,4 +1,5 @@
 "use client";
+import BrowserChecks from "./BrowserChecks";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { Language } from "../lib/messages";
@@ -169,6 +170,7 @@ export function Live({ url, lang }: { url: string; lang: Language }) {
         </button>
       </div>
       {qr && <QRCodeSVG className="mt-2 bg-white" value={url} marginSize={4} />}
+      <BrowserChecks url={url} lang={lang}/>
     </div>
   );
 }

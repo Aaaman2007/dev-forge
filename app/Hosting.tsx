@@ -27,9 +27,9 @@ const plans = {
     "https://www.netlify.com/pricing/",
   ],
 };
-type Account = { host: Host; state: string; account?: string; target?: string; plan?: string; billing?:{from:string;total:number;currency:string;usage:Record<string,number>} };
+type Account = { usage?:Record<string,number>;host: Host; state: string; account?: string; target?: string; plan?: string; billing?:{from:string;total:number;currency:string;usage:Record<string,number>} };
 export default function Hosting({ lang }: { lang: Language }) {
-  const [auth,mode]=useState("off");
+  const [auth,mode]=useState({railway:"off",vercel:"off"});
   const [notice,message]=useState("");
   useEffect(()=>{
     const result=new URLSearchParams(window.location.search).get("hosting");
@@ -55,7 +55,7 @@ export default function Hosting({ lang }: { lang: Language }) {
     try {
       const response = await fetch("/api/hosting", { method: "POST" });
       if (!response.ok) throw Error();
-      mode(response.headers.get("x-launchpad-auth")??"off");
+      mode({vercel:response.headers.get("x-launchpad-auth")??"off",railway:response.headers.get("x-launchpad-railway-auth")??"off"});
       set(await response.json());
     } catch {
       fail(true);
@@ -63,12 +63,12 @@ export default function Hosting({ lang }: { lang: Language }) {
       wait(false);
     }
   }
-  async function authorize(){
-    const disconnect=auth==="session";
+  async function authorize(host:"vercel"|"railway"){
+    const disconnect=auth[host]==="session";
     const popup=disconnect?null:window.open("about:blank","launchpad-vercel","width=650,height=800");
     if(popup) popup.opener=null;
     try{
-      const res=await fetch("/api/vercel",{method:"POST",headers:{"x-launchpad-action":disconnect?"disconnect":"connect"}});
+      const res=await fetch("/api/"+host,{method:"POST",headers:{"x-launchpad-action":disconnect?"disconnect":"connect"}});
       if(!res.ok) throw Error();
       if(disconnect){message("");return check();}
       const {url}=await res.json();
@@ -151,15 +151,16 @@ export default function Hosting({ lang }: { lang: Language }) {
               ) : (
                 ["Not connected", "जुड़ा नहीं", "Connected nahi"][lang]
               )}
-              {host==="vercel" && auth!=="off" && <div>
-                <button disabled={busy} className="my-2 cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-white" onClick={authorize}>{auth==="session"?
-                ["Disconnect session","सत्र हटाएँ","Session disconnect karo"][lang]:["Connect with Vercel","Vercel से जोड़ें","Vercel se connect karo"][lang]}</button>
+              {(host==="vercel" || host==="railway") && auth[host]!=="off" && <div>
+                <button disabled={busy} className="my-2 cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-white" onClick={()=>authorize(host)}>{auth[host]==="session"?
+                ["Disconnect session","सत्र हटाएँ","Session disconnect karo"][lang]:["Connect with Vercel","Vercel से जोड़ें","Vercel se connect karo"][lang].replace("Vercel",names[host])}</button>
                 <p role="status">{notice}</p>
               </div>}
+              {a?.usage && <div className="rounded bg-blue-50 p-2">{Object.entries(a.usage).map(([unit,n])=><div key={unit}>{unit} · {n.toLocaleString(undefined,{maximumFractionDigits:8})}</div>)}</div>}
               {a?.billing?<div className="rounded bg-blue-50 p-2">
                 {["Reported team charges since","टीम का शुल्क","Team charges since"][lang]} {a.billing.from} UTC · {a.billing.currency} {a.billing.total.toLocaleString(undefined,{maximumFractionDigits:8})}
                 {Object.entries(a.billing.usage).map(([unit,n])=><div key={unit}>{unit} · {n.toLocaleString()}</div>)}
-              </div>:a?.state==="connected" && <p>{["Account usage and charges unavailable","खर्च की जानकारी उपलब्ध नहीं","Usage aur cost unavailable"][lang]}</p>}
+              </div>:a?.state==="connected" && <p>{["Actual charges unavailable","खर्च की जानकारी उपलब्ध नहीं","Usage aur cost unavailable"][lang]}</p>}
               <p className="text-xs">{plan}</p>
               <a href={link} target="_blank" rel="noreferrer" className="text-blue-700 underline">
                 {["Plans and limits", "प्लान और सीमाएँ", "Plans aur limits"][lang]} ↗

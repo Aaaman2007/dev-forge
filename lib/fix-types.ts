@@ -1,4 +1,4 @@
-export const fixIds = ["manifest","start", "build", "version", "port", "host", "example"] as const;
+export const fixIds = ["dependencies","manifest","start", "build", "version", "port", "host", "example"] as const;
 export type FixId = (typeof fixIds)[number];
 export type Fix = { id: FixId; file: string; before: string; after: string };
 export function validIds(ids: unknown): ids is FixId[] {

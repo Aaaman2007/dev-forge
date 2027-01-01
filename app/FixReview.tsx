@@ -12,7 +12,7 @@ const copy = {
   review:["Fix Errors & Add Missing Files", "त्रुटियाँ सुधारें और गायब फ़ाइलें जोड़ें", "Errors fix karo aur missing files jodo"],
   close:["Hide changes", "बदलाव छिपाएँ", "Changes chhupao"],
   local:["Local suggestions. AI review is off.", "स्थानीय सुझाव। AI समीक्षा बंद है।", "Local suggestions. AI review off hai."],
-  ask:["Ask AI for a fix plan", "AI से बदलावों की योजना माँगें", "AI se fix plan maango"],
+  ask:["Let AI select repairs for review", "AI से बदलावों की योजना माँगें", "AI se fix plan maango"],
   select:["Select AI suggestions for review", "समीक्षा के लिए AI के सुझाव चुनें", "Review ke liye AI suggestions chuno"],
   asking:["Reviewing…", "समीक्षा हो रही है…", "Review chal raha hai…"],
   privacy:["Optional AI review sends only change categories to OpenAI. API usage may cost money.",
@@ -31,6 +31,7 @@ const copy = {
     "मंज़ूरी पर वही ZIP फिर भेजकर अलग कॉपी बनेगी। मूल फ़ाइलें और उनमें मौजूद पासवर्ड कॉपी में भी रहेंगे। इसे निजी रखें।",
     "Approval par wahi ZIP phir bhejkar alag copy banegi. Baaki files aur secrets copy mein bhi rahenge. Ise private rakho."],
   failure:["Couldn’t create the copy. Check the original ZIP again.", "कॉपी नहीं बनी। मूल ZIP फिर जाँचें।", "Copy nahi bani. Original ZIP phir check karo."],
+  dependencies:["Restore package versions from package-lock.json. Verify each package before approving.","लॉक फ़ाइल से पैकेज जोड़ें। पहले नाम जाँचें।","Lock file se packages restore karo. Pehle naam verify karo."],
   manifest:["Create a minimal package.json. Original dependencies and scripts cannot be inferred.","मूल पैकेज और कमांड की पुष्टि करें। एक बुनियादी package.json बनेगा।","Basic package.json banega. Original packages aur scripts confirm karo."],
   start:["Add a start command for the candidate file. Confirm it starts your app.", "ऐप शुरू करने की कमांड जोड़ें। पहले फ़ाइल जाँचें।", "Start command jodo. Pehle entry file confirm karo."],
   build:["Add the Next.js build command.", "Next.js की बिल्ड कमांड जोड़ें।", "Next.js build command jodo."],
@@ -62,7 +63,7 @@ export default function FixReview({cause,onCopy,open,setOpen,lang, file, source,
     try {
       const result=await rankFixes(fixes,undefined,cause);
       setRanks(result);
-      if(cause && result.length)setSelected(result);
+      if(result.length)setSelected(result);
     } catch { setOffline(true); }
     finally { setBusy(undefined); }
   }

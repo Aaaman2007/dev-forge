@@ -55,7 +55,7 @@ const groups = {
   port:["invalidPort","fixedPort","scanLimited"], host:["localOnly"], build:["buildMissing"],
   env:["publicSecret","settingMissing","configMissing"], db:[],
 } satisfies Record<string,IssueCode[]>;
-const topics = {manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
+const topics = {dependencies:"build",manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
 
 export function makeTurn(topic:Topic, done:Set<number>, count:number, previous?:Turn):Turn {
   if (topic !== "first" && topic !== "next") return {topic};

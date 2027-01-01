@@ -100,6 +100,7 @@ async function handle(request: Request) {
     }
     if(localBrowser(request)){
       if(project.staticOutput && configured("netlify")) response.headers.set("X-Launchpad-Netlify",process.env.NETLIFY_SITE_ID!);
+      if(commit && sessionBinding("railway")) response.headers.set("X-Launchpad-Railway-Account",sessionBinding("railway"));
       if(commit && configured("railway")) response.headers.set("X-Launchpad-Railway",process.env.RAILWAY_SERVICE_ID!+"."+process.env.RAILWAY_ENVIRONMENT_ID);
       if(directEnabled(request) && process.env.VERCEL_PROJECT_ID) response.headers.set("X-Launchpad-Project",process.env.VERCEL_PROJECT_ID);
     }
