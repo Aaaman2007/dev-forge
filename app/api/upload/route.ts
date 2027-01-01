@@ -1,3 +1,4 @@
+import {sessionBinding,withSession} from "../../../lib/vercel-session";
 import {configured} from "../../../lib/hosting";
 import { directEnabled, launch } from "../../../lib/publish";
 import { canCreate, scanProof, headCommit, localBrowser, renderConfig } from "../../../lib/render";
@@ -25,7 +26,7 @@ function fail(status: number, code: Problem) {
   return response;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return fail(403, "origin");
   if (request.headers.has("content-encoding") && request.headers.get("content-encoding") !== "identity")
     return fail(415, "type");
@@ -93,7 +94,10 @@ export async function POST(request: Request) {
     }
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
-    if(directEnabled(request)) response.headers.set("X-Launchpad-Direct","on");
+    if(directEnabled(request)){
+      response.headers.set("X-Launchpad-Direct","on");
+      if(sessionBinding()) response.headers.set("X-Launchpad-Account",sessionBinding());
+    }
     if(localBrowser(request)){
       if(project.staticOutput && configured("netlify")) response.headers.set("X-Launchpad-Netlify",process.env.NETLIFY_SITE_ID!);
       if(commit && configured("railway")) response.headers.set("X-Launchpad-Railway",process.env.RAILWAY_SERVICE_ID!+"."+process.env.RAILWAY_ENVIRONMENT_ID);
@@ -118,3 +122,5 @@ export async function POST(request: Request) {
     active--;
   }
 }
+
+export function POST(request:Request){return withSession(request,()=>handle(request));}

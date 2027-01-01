@@ -6,6 +6,7 @@ import Launch from "./Launch";
 import {blockers} from "../lib/workflow";
 import FailureHelp from "./FailureHelp";
 import ProjectChat from "./ProjectChat";
+import type {Cause} from "../lib/diagnosis";
 import FixReview from "./FixReview";
 import { useState, useRef, useEffect } from "react";
 import type { ProjectResult } from "../lib/project";
@@ -25,10 +26,10 @@ const flow={
 
 } as const;
 
-type Targets=Record<"vercel"|"railway"|"netlify",string>;
+type Targets=Record<"account"|"vercel"|"railway"|"netlify",string>;
 function targets(response:Response):Targets{
   const get=(key:string)=>response.headers.get("x-launchpad-"+key)??"";
-  return {vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
+  return {account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
 }
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
@@ -51,6 +52,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [project, setProject] = useState<ProjectResult>();
   const [done] = useState(new Set<number>());
   const [session,setSession] = useState(0);
+  const [failureCause,diagnose]=useState<Cause>();
   const [expanded,setExpanded] = useState(false);
   const review = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,6 +101,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     if(!response.ok || checked?.status!=="found" || !source) throw new Error();
     setOriginal({file:copy,source,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on",ai:response.headers.get("x-launchpad-ai")==="on"});
     setDeployment(undefined);
+    diagnose(undefined);
     setCorrected(copy);
     setProject(checked);
 
@@ -107,10 +110,12 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
 
   function reset(){
+    diagnose(undefined);
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
             setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
   }
-  function showReview() {
+  function showReview(cause?:Cause) {
+    diagnose(cause);
     setExpanded(true);
     requestAnimationFrame(()=>{
       review.current?.focus({preventScroll:true});
@@ -159,7 +164,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {corrected && download && <a className="mt-3 inline-block font-semibold text-blue-700 underline" href={download} download="launchpad-copy.zip">{f("download")}</a>}
         {flagged>0 && rows(steps.filter(step=>!!step.priority))}
         {flagged>0 && original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
-          <FixReview key={original.source} open={expanded} setOpen={setExpanded} lang={lang}
+          <FixReview cause={failureCause} key={original.source+(failureCause??"")} open={expanded} setOpen={setExpanded} lang={lang}
             fixes={project.fixes??[]} {...original} onCopy={recheck}/>
         </div>}
         {blocked ? <>

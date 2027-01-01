@@ -65,7 +65,7 @@ const labels = {
     "Live link verified · Homepage ne response diya.",
   ],
   unverified: [
-    "Hosting finished, but the homepage check failed. Check access and the root page.",
+    "Hosting finished, but a live check failed. Review the results below.",
     "होस्टिंग पूरी हुई लेकिन होमपेज नहीं खुला। पहुँच और मुख्य पेज जाँचें।",
     "Hosting ho gayi lekin homepage check fail hua. Access aur root page dekho.",
   ],
@@ -137,7 +137,7 @@ type State =
   | "unverified";
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
-  targets: Record<Direct, string>;
+  targets: Record<Direct|"account", string>;
   fixed: boolean;
   ai: boolean;
   reset: () => void;
@@ -147,7 +147,7 @@ type Props = {
   project: ProjectResult;
   lang: Language;
   render?: Source;
-  review: () => void;
+  review: (cause?:Cause) => void;
 };
 export default function Launch({
   targets,
@@ -264,6 +264,7 @@ export default function Launch({
         "x-launchpad-source": source,
         "x-launchpad-launch": real ? host : "simulate",
       };
+      if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
       if (real) {
         headers["x-launchpad-confirm"] = "publish-reviewed-files";
@@ -439,7 +440,7 @@ export default function Launch({
                       setApproved(false);
                       setFailure(false);
                       setState("preview");
-                      if (issues.length) review();
+                      if (issues.length) review(real?cause:"port");
                       else if (real) reset();
                     }}
                   />

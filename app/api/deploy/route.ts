@@ -1,4 +1,4 @@
-import { reachable } from "../../../lib/publish";
+import { smoke } from "../../../lib/publish";
 import {provider} from "../../../lib/hosting";
 import { buildEvents, diagnoseFailure } from "../../../lib/render-logs";
 import { randomUUID } from "node:crypto";
@@ -96,7 +96,9 @@ export async function POST(request:Request) {
     if (deploy.status==="live") {
       if (deploy.commit?.id!==job.commit || await service(job.repo,signal,job.serviceId)!==job.url)
         return reply("mismatch",409);
-      if (!await reachable(job.url,signal)) return reply("unverified",200,detail);
+      const result=await smoke(job.url,signal);
+      if(detailed) Object.assign(detail,{checks:result.checks});
+      if (!result.ok) return reply("unverified",200,detail);
       return reply("live",200,{url:job.url,...detail});
     }
     if (failed)

@@ -1,3 +1,4 @@
+import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
 import { configured, provider, instance, railway, railwayService, json } from "./hosting";
 import { fromBufferPromise } from "yauzl";
@@ -62,6 +63,7 @@ export async function launch(
   commit?: string,
 ) {
   const mode = request.headers.get("x-launchpad-launch");
+  if(mode==="vercel" && (request.headers.get("x-launchpad-account")??"")!==sessionBinding())return reply("blocked");
   const real = mode !== "simulate";
   const building = (id: string, name?: string) =>
     reply(
@@ -185,10 +187,30 @@ export async function launch(
 }
 
 export async function reachable(url: string, signal: AbortSignal) {
+  return (await smoke(url,signal)).ok;
+}
+export async function smoke(url:string,signal:AbortSignal){
+  const tests=[{path:"/",expected:""}];
+  const custom=process.env.LAUNCHPAD_CHECKS;
+  if(custom){
+    try{
+      const checks:unknown=JSON.parse(custom);
+      if(!Array.isArray(checks) || checks.length>4)throw Error();
+      for(const c of checks){
+        if(typeof c.path!=="string" || !/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(c.path) || c.path.length>120 ||
+          typeof c.expected!=="string" || !c.expected.trim() || c.expected.length>120) throw Error();
+        tests.push({path:c.path,expected:c.expected});
+      }
+    }catch{return {ok:false,checks:[]};}
+  }
+  const checks=await Promise.all(tests.map(t=>probe(url,signal,t.path,t.expected)));
+  return {ok:checks.every(Boolean),checks};
+}
+async function probe(url:string,signal:AbortSignal,path:string,expected:string){
   if (!/^https:\/\/[a-z0-9-]+\.(?:vercel\.app|onrender\.com|netlify\.app|up\.railway\.app)\/?$/.test(url))
     return false;
   try {
-    const response = await fetch(url, {
+    const response = await fetch(path==="/"?url:new URL(path,url), {
       redirect: "manual",
       cache: "no-store",
       credentials: "omit",
@@ -196,10 +218,20 @@ export async function reachable(url: string, signal: AbortSignal) {
     });
     const reader = response.body?.getReader();
     if (!reader) return false;
-    const first = await reader.read();
-    await reader.cancel();
-    if (!first.value?.length) return false;
-    return response.ok && !response.headers.has("x-vercel-error");
+    try{
+      if(!response.ok || response.headers.has("x-vercel-error"))return false;
+      const decoder=new TextDecoder();
+      let bytes=0,text="";
+      while(bytes<131072){
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(!expected && value.length)return true;
+        text+=decoder.decode(value.subarray(0,131072-bytes),{stream:true});
+        bytes+=value.length;
+        if(expected && text.includes(expected))return true;
+      }
+      return false;
+    }finally{await reader.cancel();}
   } catch {
     return false;
   }

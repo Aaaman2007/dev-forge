@@ -1,3 +1,5 @@
+import {totals} from "./billing";
+import {credentials,authMode} from "./vercel-session";
 import { renderConfig, localBrowser } from "./render";
 import { diagnose } from "./diagnosis";
 
@@ -8,8 +10,7 @@ export function configured(host: Host) {
   switch (host) {
     case "vercel":
       return (
-        env.LAUNCHPAD_VERCEL === "1" &&
-        !!env.VERCEL_TOKEN &&
+        !!credentials() &&
         (!env.VERCEL_PROJECT_ID || /^prj_[a-zA-Z0-9]+$/.test(env.VERCEL_PROJECT_ID))
       );
     case "render":
@@ -28,15 +29,15 @@ export function configured(host: Host) {
 
 export function provider(host: Host, path: string, signal: AbortSignal, method = "GET", body?: BodyInit) {
   const [base, key] = {
-    vercel: ["https://api.vercel.com", env.VERCEL_TOKEN],
+    vercel: ["https://api.vercel.com", credentials()?.token],
     netlify: ["https://api.netlify.com/api/v1", env.NETLIFY_AUTH_TOKEN],
     railway: ["https://backboard.railway.com/graphql/v2", env.RAILWAY_API_TOKEN],
     render: ["https://api.render.com/v1", env.RENDER_API_KEY],
   }[host];
   if (!configured(host)) throw Error();
   const url = new URL(base + path);
-  if (host === "vercel" && env.VERCEL_TEAM_ID && path !== "/v2/user")
-    url.searchParams.set("teamId", env.VERCEL_TEAM_ID);
+  if (host === "vercel" && credentials()?.team && path !== "/v2/user")
+    url.searchParams.set("teamId", credentials()!.team!);
   return fetch(url, {
     method,
     signal,
@@ -76,7 +77,7 @@ const label = (s: unknown) => (typeof s === "string" && /^[\w .@-]{1,90}$/.test(
 async function verify(host: Host, signal: AbortSignal) {
   switch (host) {
     case "vercel": {
-      const team = env.VERCEL_TEAM_ID;
+      const team = credentials()?.team;
       const data = await json(
         await provider(host, team ? "/v2/teams/" + encodeURIComponent(team) : "/v2/user", signal),
       );
@@ -85,7 +86,12 @@ async function verify(host: Host, signal: AbortSignal) {
       const project = env.VERCEL_PROJECT_ID;
       const target = project ? await json(await provider(host, "/v9/projects/" + project, signal)) : null;
       if (project && target?.id !== project) throw Error();
+      const to=new Date(),from=new Date(Date.UTC(to.getUTCFullYear(),to.getUTCMonth(),1));
+      const params=new URLSearchParams({from:from.toISOString(),to:to.toISOString()});
+      const billing=team?await provider(host,"/v1/billing/charges?"+params,AbortSignal.any([signal,AbortSignal.timeout(4000)]))
+        .then(totals).catch(()=>undefined):undefined;
       return {
+        ...(billing?{billing:{...billing,from:from.toISOString().slice(0,10)}}:{}),
         account: label(who.slug ?? who.username ?? who.id),
         plan: label(who.billing?.plan),
         target: label(target?.name),
@@ -132,7 +138,7 @@ export async function connections(req: Request) {
         }
       }),
     ),
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "no-store","X-Launchpad-Auth":authMode(req) } },
   );
 }
 

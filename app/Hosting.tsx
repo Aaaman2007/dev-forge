@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect,useRef, useState } from "react";
 import type { Host } from "../lib/hosting";
 import type { Language } from "../lib/messages";
 import { History } from "./Timeline";
@@ -27,8 +27,21 @@ const plans = {
     "https://www.netlify.com/pricing/",
   ],
 };
-type Account = { host: Host; state: string; account?: string; target?: string; plan?: string };
+type Account = { host: Host; state: string; account?: string; target?: string; plan?: string; billing?:{from:string;total:number;currency:string;usage:Record<string,number>} };
 export default function Hosting({ lang }: { lang: Language }) {
+  const [auth,mode]=useState("off");
+  const [notice,message]=useState("");
+  useEffect(()=>{
+    const result=new URLSearchParams(window.location.search).get("hosting");
+    if(!result) return;
+    history.replaceState(null,"",location.pathname);
+    if(result==="connected" || result==="failed"){
+      const channel=new BroadcastChannel("lp-vercel");
+      channel.postMessage(result);
+      channel.close();
+      window.close();
+    }
+  },[]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [accounts, set] = useState<Account[]>([]);
   const [busy, wait] = useState(false);
@@ -42,12 +55,33 @@ export default function Hosting({ lang }: { lang: Language }) {
     try {
       const response = await fetch("/api/hosting", { method: "POST" });
       if (!response.ok) throw Error();
+      mode(response.headers.get("x-launchpad-auth")??"off");
       set(await response.json());
     } catch {
       fail(true);
     } finally {
       wait(false);
     }
+  }
+  async function authorize(){
+    const disconnect=auth==="session";
+    const popup=disconnect?null:window.open("about:blank","launchpad-vercel","width=650,height=800");
+    if(popup) popup.opener=null;
+    try{
+      const res=await fetch("/api/vercel",{method:"POST",headers:{"x-launchpad-action":disconnect?"disconnect":"connect"}});
+      if(!res.ok) throw Error();
+      if(disconnect){message("");return check();}
+      const {url}=await res.json();
+      if(!popup) throw Error();
+      const channel=new BroadcastChannel("lp-vercel");
+      const timer=setInterval(()=>{if(popup.closed){clearInterval(timer);channel.close();void check();}},1000);
+      channel.onmessage=e=>{
+        clearInterval(timer);channel.close();
+        message(e.data==="connected"?["Rescan your project to use this account.","प्रोजेक्ट फिर जाँचें।","Project dobara check karo."][lang]:
+          ["Connection failed","कनेक्शन विफल","Connection fail hua"][lang]);void check();
+      };
+      popup.location.href=url;
+    }catch{popup?.close();fail(true);}
   }
   return (
     <>
@@ -83,7 +117,7 @@ export default function Hosting({ lang }: { lang: Language }) {
         <p className="text-xs text-slate-600">
           {
             [
-              "Public plan examples checked 31 Dec 2026. USD before taxes. Your bill and remaining usage are unknown. Check current terms before approving.",
+              "Public plan examples checked 31 Dec 2026. USD before taxes. Final bill and remaining allowances may differ. Check current terms before approving.",
               "सार्वजनिक दरें 31 दिसंबर 2026, कर अलग। असली बिल और बची सीमा अज्ञात हैं। दरें जाँचें।",
               "31 Dec 2026 ki public rates, tax alag. Actual bill aur remaining usage unknown hain. Rates check karo.",
             ][lang]
@@ -117,6 +151,15 @@ export default function Hosting({ lang }: { lang: Language }) {
               ) : (
                 ["Not connected", "जुड़ा नहीं", "Connected nahi"][lang]
               )}
+              {host==="vercel" && auth!=="off" && <div>
+                <button disabled={busy} className="my-2 cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-white" onClick={authorize}>{auth==="session"?
+                ["Disconnect session","सत्र हटाएँ","Session disconnect karo"][lang]:["Connect with Vercel","Vercel से जोड़ें","Vercel se connect karo"][lang]}</button>
+                <p role="status">{notice}</p>
+              </div>}
+              {a?.billing?<div className="rounded bg-blue-50 p-2">
+                {["Reported team charges since","टीम का शुल्क","Team charges since"][lang]} {a.billing.from} UTC · {a.billing.currency} {a.billing.total.toLocaleString(undefined,{maximumFractionDigits:8})}
+                {Object.entries(a.billing.usage).map(([unit,n])=><div key={unit}>{unit} · {n.toLocaleString()}</div>)}
+              </div>:a?.state==="connected" && <p>{["Account usage and charges unavailable","खर्च की जानकारी उपलब्ध नहीं","Usage aur cost unavailable"][lang]}</p>}
               <p className="text-xs">{plan}</p>
               <a href={link} target="_blank" rel="noreferrer" className="text-blue-700 underline">
                 {["Plans and limits", "प्लान और सीमाएँ", "Plans aur limits"][lang]} ↗

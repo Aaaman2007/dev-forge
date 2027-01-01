@@ -1,7 +1,7 @@
 import { configured, events, provider, json, railway } from "./hosting";
 import { diagnose } from "./diagnosis";
 import { localBrowser } from "./render";
-import { reachable } from "./publish";
+import { smoke } from "./publish";
 
 const reply = (state: string, extra: object = {}) =>
   Response.json({ state, ...extra }, { headers: { "Cache-Control": "no-store" } });
@@ -122,9 +122,9 @@ export async function status(request: Request) {
     }
     const extra = detailed ? { logs, rollback } : {};
     if (["READY", "SUCCESS"].includes(phase)) {
-      return url && (await reachable(url, signal))
-        ? reply("verified", { url, ...extra })
-        : reply("unverified", extra);
+      const result=url?await smoke(url,signal):{ok:false,checks:[]};
+      const details=detailed?{...extra,checks:result.checks}:extra;
+      return result.ok?reply("verified",{url,...details}):reply("unverified",details);
     }
     if (["ERROR", "FAILED", "CRASHED", "CANCELED", "CANCELLED", "REMOVED", "REJECTED"].includes(phase)) {
       const cause = /CANCEL|REMOVED/.test(phase) ? "stopped" : diagnose(typeof reason === "string" ? reason : "");

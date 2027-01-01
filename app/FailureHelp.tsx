@@ -23,7 +23,7 @@ const copy={
   clear:["Clear result","नतीजा हटाएँ","Result hatao"],
 } as const;
 const matching:Partial<Record<Cause,FixId[]>>={start:["start"],build:["build"],version:["version"],port:["port","host"]};
-type Props={lang:Language; ticket?:string; fixes?:FixId[]; review?:()=>void};
+type Props={lang:Language; ticket?:string; fixes?:FixId[]; review?:(cause?:Cause)=>void};
 
 export default function FailureHelp({lang,ticket,fixes,review}:Props) {
   const [cause,setCause]=useState<Cause>();
@@ -60,7 +60,7 @@ export default function FailureHelp({lang,ticket,fixes,review}:Props) {
     {cause && <div role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-amber-950">
       <strong>{remedies[cause][lang]}</strong>
       {review && fixes?.some(id=>matching[cause]?.includes(id)) &&
-        <button onClick={review} className="mt-2 block cursor-pointer font-semibold text-blue-800 underline">{t("review")}</button>}
+        <button onClick={()=>review(cause)} className="mt-2 block cursor-pointer font-semibold text-blue-800 underline">{t("review")}</button>}
       <p className="mt-2">{t("manual")}</p>
       <button onClick={()=>setCause(undefined)} className="mt-2 cursor-pointer underline">{t("clear")}</button>
     </div>}

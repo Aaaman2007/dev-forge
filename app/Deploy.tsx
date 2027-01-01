@@ -42,7 +42,7 @@ type State="preview"|"loading"|"review"|"building"|"paused"|"unverified"|"live"|
 type Action="preview"|"publish"|"status";
 export type Source={repo:string;commit:string|null;create:string|null};
 
-export default function Deploy({source,lang,fixes,review,ai,reset}:{ai?:boolean;reset?:()=>void;source?:Source;lang:Language;fixes:FixId[];review:()=>void}) {
+export default function Deploy({source,lang,fixes,review,ai,reset}:{ai?:boolean;reset?:()=>void;source?:Source;lang:Language;fixes:FixId[];review:(cause?:Info["cause"])=>void}) {
   const [state,setState]=useState<State>("preview");
   const creating=!!source?.create;
   const [owner,setOwner]=useState("");
@@ -115,7 +115,7 @@ export default function Deploy({source,lang,fixes,review,ai,reset}:{ai?:boolean;
         {(state==="paused" || state==="unverified") && <button className={button} onClick={()=>run("status")}>{t("retry")}</button>}
         {start>0 && info.id && <Timeline host="render" id={info.id} name={source.repo} start={start} state={state==="live"?"verified":state} ai={ai} lang={lang}
           info={info} cause={info.logs?.find(l=>l.startsWith("error-"))?.slice(6) as Info["cause"]}
-          retry={()=>{setApproved(false);setState("preview");report({});if(fixes.length)review();else reset?.();}}/>}
+          retry={()=>{setApproved(false);setState("preview");report({});if(fixes.length)review(info.logs?.find(l=>l.startsWith("error-"))?.slice(6) as Info["cause"]);else reset?.();}}/>}
         {state==="failed" && <button className={button} onClick={()=>{setApproved(false);report({});setState("preview");}}>{["Retry with approval","फिर कोशिश करें","Retry karo"][lang]}</button>}
         {state==="live" && <Live url={url} lang={lang}/>}
         {state!=="preview" && <a className="mt-3 inline-block text-blue-700 underline" href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">{t("dashboard")}</a>}

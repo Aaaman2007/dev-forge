@@ -1,5 +1,7 @@
 "use client";
 
+import type {Cause} from "../lib/diagnosis";
+import {recovery} from "../lib/recovery";
 import { rankFixes } from "../lib/rank";
 import { archiveRequest } from "../lib/repository";
 import { useState } from "react";
@@ -38,11 +40,12 @@ const copy = {
   example:["Create a list of blank settings. You still need to supply private values on the host.", "खाली सेटिंग्स की सूची बनाएँ। निजी मान होस्ट पर अलग से भरें।", "Blank settings ki list banao. Private values host par alag se deni hongi."],
 } as const satisfies Record<string,readonly [string,string,string]>;
 
-type Props = {onCopy:(file:File)=>Promise<void>; open:boolean; setOpen:(open:boolean)=>void; lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
+type Props = {cause?:Cause;onCopy:(file:File)=>Promise<void>; open:boolean; setOpen:(open:boolean)=>void; lang: Language; file: File | string; source: string; fixes: Fix[]; ai: boolean};
 
-export default function FixReview({onCopy,open,setOpen,lang, file, source, fixes, ai}: Props) {
+export default function FixReview({cause,onCopy,open,setOpen,lang, file, source, fixes, ai}: Props) {
   const t = (id: keyof typeof copy) => copy[id][lang];
-  const [selected,setSelected] = useState<FixId[]>([]);
+  const matches=cause?recovery(cause,fixes.map(f=>f.id)):[];
+  const [selected,setSelected] = useState<FixId[]>(matches);
   const [ranks,setRanks] = useState<FixId[]>();
   const [offline,setOffline] = useState(false);
   const [busy,setBusy] = useState<"ai"|"save">();
@@ -57,7 +60,9 @@ export default function FixReview({onCopy,open,setOpen,lang, file, source, fixes
     setBusy("ai");
     setOffline(false);
     try {
-      setRanks(await rankFixes(fixes));
+      const result=await rankFixes(fixes,undefined,cause);
+      setRanks(result);
+      if(cause && result.length)setSelected(result);
     } catch { setOffline(true); }
     finally { setBusy(undefined); }
   }
@@ -85,6 +90,9 @@ export default function FixReview({onCopy,open,setOpen,lang, file, source, fixes
       <span aria-hidden="true" className="text-xl">{open ? "−" : "+"}</span>
     </button>
     {open && <>
+      {cause && <p className="mt-3 font-semibold">{matches.length?
+        ["Matching repairs selected. Review each change before approval.","संबंधित सुधार चुने गए। पहले जाँचें।","Matching fixes select hue. Pehle review karo."][lang]:
+        ["No matching repair. These edits may not resolve this failure.","मिलता सुधार नहीं मिला।","Matching fix nahi mila."][lang]}</p>}
       <p className="mt-3">{t("manual")}</p>
       <div className="mt-3 rounded-xl bg-blue-50 p-3 text-blue-950">
         {!ai ? t("local") : <>

@@ -253,3 +253,28 @@ POST /api/upload accepts one raw application/zip request body. No multipart pars
 The handler processes one entry at a time in memory. It clears the input buffer in a finally block and releases streams. It does not extract to disk, run code, return file contents or call an AI service. This check does not certify that an app is safe to run.
 
 Each process allows two concurrent checks and 90 upload starts per rolling minute, with a 30-second cooperative timeout. See [hosting and privacy notes](DEPLOY.md) before sharing the service.
+
+## Phase 19 · Vercel sign-in and release checks
+
+Run on a private, single-process loopback server. The existing environment token option still works. For browser sign-in, register a Vercel external integration with permissions for the intended projects, team metadata and deployments. Add billing read access only if needed. Use the same redirect URL in the integration settings and Launchpad. Only use this configuration if Vercel accepts your loopback callback. Otherwise keep using the server token option. Do not expose this development server publicly.
+
+Set the following in your ignored .env.local and restart Launchpad.
+
+    VERCEL_INTEGRATION_SLUG=your-integration-slug
+    VERCEL_CLIENT_ID=your-client-id
+    VERCEL_CLIENT_SECRET=your-client-secret
+    VERCEL_REDIRECT_URI=http://127.0.0.1:3000/api/vercel
+
+Open http://127.0.0.1:3000 and select **Connect Hosting Account** then **Connect with Vercel**. After authorization, check the account and scan the project again. This flow uses a short-lived, single-use state and a browser-bound session. The token stays in server memory for up to an hour. Disconnect removes the local session. Revoke provider permissions separately in Vercel. A configured server token remains available after disconnect. Keep the real publishing checkbox off for simulation.
+
+The account panel requests month-to-date team charges from Vercel's billing API and summarizes recognized usage units. Reports may lag. Missing permissions, incomplete or empty data, unsupported currencies and oversized reports yield no total. This is not an invoice or a remaining quota estimate.
+
+Optional read-only checks apply to all real deployments from this local server. Set up to four safe public paths and expected text. For example, for an app that returns "ready" on /health, add this line to .env.local before restarting.
+
+    LAUNCHPAD_CHECKS='[{"path":"/health","expected":"ready"}]'
+
+Each check requires a successful GET and the literal text within the first 128 KiB. Choose distinctive public markers. Redirects, unavailable pages and missing markers block verification. These checks do not exercise browser interactions or authenticated workflows. No credentials are sent. Leave unset for a homepage check only.
+
+**Fix and Redeploy** selects available repairs that match a recognized failure category. Optional AI planning only receives the category and matching tool names. Review the proposed edits, approve the copy and reassess the result before a new release. Unrecognized failures can still need manual changes. No publishing or paid retries occur automatically.
+
+The automated tests and local integration check use simulated provider responses. A real installation, permissions and public deployment must be verified separately with an authorized account.

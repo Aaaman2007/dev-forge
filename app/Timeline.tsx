@@ -13,7 +13,7 @@ const stages = [
   ["Configuring hosting", "होस्टिंग सेटअप", "Hosting setup"],
   ["Building application", "ऐप बनाना", "App build"],
   ["Deploying application", "प्रकाशन", "App deploy"],
-  ["Testing functionality · homepage only", "केवल होमपेज की जाँच", "Sirf homepage test"],
+  ["Testing public pages", "पेज की जाँच", "Public pages test"],
   ["Verifying live URL", "लाइव लिंक की जाँच", "Live URL check"],
   ["Deployment successful", "सफल प्रकाशन", "Deployment successful"],
 ];
@@ -172,7 +172,7 @@ export function Live({ url, lang }: { url: string; lang: Language }) {
     </div>
   );
 }
-export type Info = { logs?: string[]; phase?: string; rollback?: boolean; cause?: Cause; id?: string };
+export type Info = { checks?:boolean[]; logs?: string[]; phase?: string; rollback?: boolean; cause?: Cause; id?: string };
 type Props = Version & {
   lang: Language;
   info: Info;
@@ -238,7 +238,7 @@ export default function Timeline({
             : sample
               ? 6
               : state === "unverified"
-                ? 8
+                ? info.checks?.[0]?7:8
                 : phase === "BUILDING"
                   ? logs.includes("install") && !logs.includes("build")
                     ? 3
@@ -252,6 +252,7 @@ export default function Timeline({
   if (fixed) done.add(2);
   if (logs.includes("built")) done.add(5);
   if (live || state === "unverified") done.add(6);
+  if(info.checks?.[0]) done.add(8);
   if (live) for (let i = 7; i < 10; i++) done.add(i);
   if (state === "simulated") done.add(5);
   const labels = [
@@ -270,6 +271,8 @@ export default function Timeline({
         </span>
         <span>{elapsed}s</span>
       </div>
+      {info.checks && <div className="my-2 rounded bg-slate-50 p-2">{info.checks.length===0?["Unable to check the URL or settings","लिंक या सेटिंग जाँचें","Link ya settings check karo"][lang]:
+        info.checks.map((ok,i)=><div key={i}>{i?["Page check","पेज जाँच","Page check"][lang]+" "+i:["Homepage","मुख्य पृष्ठ","Homepage"][lang]} · {labels[ok?0:3][lang]}</div>)}</div>}
       {simulation && (
         <p className="font-semibold text-blue-700">
           {

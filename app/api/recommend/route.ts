@@ -1,3 +1,5 @@
+import {remedies,type Cause} from "../../../lib/diagnosis";
+import {recovery} from "../../../lib/recovery";
 import { uploadBudget } from "../../../lib/admission";
 import { validIds } from "../../../lib/fix-types";
 
@@ -14,6 +16,13 @@ export async function POST(request: Request) {
   if ((request.body && request.headers.get("content-length") !== "0") || request.headers.get("sec-fetch-site") === "cross-site") return reply(400);
   const ids = request.headers.get("x-launchpad-options")?.split(",");
   if (!validIds(ids)) return reply(400);
+  const cause=request.headers.get("x-launchpad-failure") as Cause|null;
+  if(cause!==null && !Object.hasOwn(remedies,cause))return reply(400);
+  if(cause){
+    const matching=recovery(cause,ids);
+    if(!matching.length)return reply(200);
+    ids.splice(0,ids.length,...matching);
+  }
   ids.sort(); // The ordering of user-supplied labels is irrelevant.
   if (!admit(performance.now())) return reply(429);
   try {
@@ -25,7 +34,7 @@ export async function POST(request: Request) {
         model: "gpt-4.1-mini", store:false, max_completion_tokens: 160,
         messages:[
           {role:"system",content:"Choose an ordered subset of available repair tools to recommend for a beginner's first review. Manifest creates a minimal package.json when one entry is detected. Start adds a Node start script for one candidate entry. Build adds next build for next start. Port reads the host PORT with a numeric fallback. Host allows a BIND_HOST override. Example documents likely required names with blank values. Version aligns .nvmrc to a declared major Node version. Prefer low-risk changes. Defer ambiguous runtime and network choices when the laptop version or binding policy is unknown. Never return duplicate tools. An empty list is allowed."},
-          {role:"user", content:JSON.stringify(ids)},
+          {role:"user", content:JSON.stringify(cause?{failureCategory:cause,available:ids}:ids)},
         ],
         response_format:{type:"json_schema",json_schema:{name:"repair_selection",strict:true,
           schema:{type:"object",additionalProperties:false,required:["recommended"],
