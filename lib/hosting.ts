@@ -1,3 +1,4 @@
+import {vercelProject} from "./vercel-session";
 import {bandwidth,renderUsage,railwayUsage} from "./usage";
 import {totals} from "./billing";
 import {credentials,authMode,sessionBinding} from "./vercel-session";
@@ -12,7 +13,7 @@ export function configured(host: Host) {
     case "vercel":
       return (
         !!credentials() &&
-        (!env.VERCEL_PROJECT_ID || /^prj_[a-zA-Z0-9]+$/.test(env.VERCEL_PROJECT_ID))
+        (!vercelProject() || /^prj_[a-zA-Z0-9]+$/.test(vercelProject()!))
       );
     case "render":
       return !!renderConfig();
@@ -84,7 +85,7 @@ async function verify(host: Host, signal: AbortSignal, includeUsage=true) {
       );
       const who = team ? data : data.user;
       if (!who?.id || (team && who.id !== team)) throw Error();
-      const project = env.VERCEL_PROJECT_ID;
+      const project = vercelProject();
       const target = project ? await json(await provider(host, "/v9/projects/" + project, signal)) : null;
       if (project && target?.id !== project) throw Error();
       const to=new Date(),from=new Date(Date.UTC(to.getUTCFullYear(),to.getUTCMonth(),1));
@@ -136,13 +137,13 @@ export async function preflight(req: Request) {
   if(!localBrowser(req)) return respond("local");
   if(!configured("vercel"))return respond("off");
   if((req.headers.get("x-launchpad-account")??"")!==sessionBinding() ||
-      (req.headers.get("x-launchpad-target")??"")!==(env.VERCEL_PROJECT_ID??""))return respond("changed");
+      (req.headers.get("x-launchpad-target")??"")!==(vercelProject()??""))return respond("changed");
   try{
     const identity=await verify("vercel",AbortSignal.any([req.signal,AbortSignal.timeout(8000)]),false);
     const team=!!credentials()?.team;
     const plan=team?identity.plan?.toLowerCase():undefined;
     return respond(plan==="hobby"?"hobby":plan?"other":"unknown",{
-      account:identity.account,plan,target:identity.target,existing:!!env.VERCEL_PROJECT_ID,
+      account:identity.account,plan,target:identity.target,existing:!!vercelProject(),
     });
   }catch{return respond("unverified");}
 }

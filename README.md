@@ -1,4 +1,15 @@
-# Launchpad · Upload, repair and deploy (Phase 21)
+# Launchpad · Upload, repair and deploy (Phase 22)
+
+## Connect your Vercel Hobby team locally
+
+With Node 24 installed, run `npm ci` and `npm run dev -- --webpack --hostname 127.0.0.1`. Open [Launchpad](http://127.0.0.1:3000). Keep this server private and never expose it through a tunnel. The ChatGPT plugin cannot sign your local server in.
+
+1. Click **Connect Hosting Account** and expand **Connect Vercel Hobby**. Create a short-lived token on [Vercel](https://vercel.com/account/tokens), limited to the intended team. Never share it in chat.
+2. Enter your team slug, the part of the dashboard URL following vercel.com/. If there is only one team, you can leave this blank. The lookup checks the first 20 accessible teams.
+3. Optionally enter the exact name of an existing test project. A later approved deployment can replace its public contents. Leaving it blank targets a new project, even if an environment project ID is set.
+4. Paste the token into the local password field and press **Verify and connect**. Only read requests are made. The server checks the team, Hobby plan and any selected project. It keeps the token in process memory for up to one hour. The browser receives an opaque session cookie.
+5. Scan your own ZIP after connecting. Select **Deploy My App** then **Check Vercel setup**. Stop there to avoid creating resources. The built-in demo stays in simulation mode. A Hobby check alone does not rule out charges from external services.
+6. Select **Disconnect session** to remove the temporary connection. Restarting the local server also clears it. Any token set separately in .env.local remains available. Revoke the token at Vercel when finished.
 
 ## Quick local demo
 
@@ -28,7 +39,7 @@ The example still needs a private SESSION_SECRET to run. A blank example file do
 
 ## Hosting accounts and live status
 
-This version is for one developer running Launchpad on 127.0.0.1. **Connect Hosting Account** checks the API credentials you configure on the server in `.env.local`. Restart the server after changes. Do not commit the file. No hosting key belongs in a ZIP, browser form or chat. Connection checks are read-only. A verified account or service can still lack deployment permissions.
+This version is for one developer running Launchpad on 127.0.0.1. **Connect Hosting Account** checks the API credentials you configure on the server in `.env.local`. Restart the server after changes. Do not commit the file. Keep credentials out of ZIPs and chat. Only use the dedicated token field on your private loopback server. Connection checks are read-only. A verified account or service can still lack deployment permissions.
 
 | Provider | What gets sent | Required settings |
 | --- | --- | --- |

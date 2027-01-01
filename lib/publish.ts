@@ -1,3 +1,4 @@
+import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
 import { configured, provider, instance, railway, railwayService, json } from "./hosting";
@@ -114,7 +115,7 @@ export async function launch(
       return reply("uncertain");
     }
   }
-  if (mode === "vercel" && (target || undefined) !== (env.VERCEL_PROJECT_ID || undefined)) return reply("blocked");
+  if (mode === "vercel" && (target || undefined) !== (vercelProject() || undefined)) return reply("blocked");
   if (
     mode === "vercel" &&
     !target &&
@@ -155,7 +156,7 @@ export async function launch(
         body.fill(0);
       }
     }
-    const projectId = env.VERCEL_PROJECT_ID;
+    const projectId = vercelProject();
     const destination = projectId
       ? await json(await provider("vercel", "/v9/projects/" + projectId, signal))
       : null;

@@ -1,3 +1,4 @@
+import {vercelProject} from "./vercel-session";
 import { configured, events, provider, json, railway } from "./hosting";
 import { diagnose } from "./diagnosis";
 import { localBrowser } from "./render";
@@ -60,7 +61,7 @@ export async function status(request: Request) {
   try {
     if (host === "vercel") {
       const d = await json(await provider(host, "/v13/deployments/" + id, signal));
-      const project = env.VERCEL_PROJECT_ID;
+      const project = vercelProject();
       if (d.id !== id || (project && d.projectId !== project)) return reply("paused");
       phase = d.readyState;
       if (action !== "status") {

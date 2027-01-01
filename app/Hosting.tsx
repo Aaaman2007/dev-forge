@@ -2,6 +2,7 @@
 import { useEffect,useRef, useState } from "react";
 import type { Host } from "../lib/hosting";
 import type { Language } from "../lib/messages";
+import LocalVercel from "./LocalVercel";
 import { History } from "./Timeline";
 
 export const names = { vercel: "Vercel", netlify: "Netlify", railway: "Railway", render: "Render" };
@@ -92,6 +93,7 @@ export default function Hosting({ lang }: { lang: Language }) {
         {label}
       </button>
       <dialog
+        onClose={()=>{set([]);message("");}}
         ref={dialog}
         className="m-auto max-h-[85dvh] w-[92%] max-w-xl rounded-2xl p-5 text-sm text-slate-800 shadow-xl backdrop:bg-slate-900/40"
       >
@@ -108,9 +110,9 @@ export default function Hosting({ lang }: { lang: Language }) {
         <p className="my-3">
           {
             [
-              "Local setup only. Save your provider key and IDs in .env.local, restart Launchpad, then check the connection. Never paste keys in chat.",
-              "स्थानीय उपयोग के लिए .env.local में कुंजी और आईडी जोड़ें। ऐप फिर चलाकर जाँचें। चैट में कुंजी न डालें।",
-              "Local .env.local mein key aur IDs rakho, app restart karke check karo. Chat mein key mat bhejo.",
+              "Connect from your own laptop. For Vercel Hobby, use the form below. Never paste tokens into chat.",
+              "अपने लैपटॉप पर नीचे दिए फ़ॉर्म से Vercel Hobby जोड़ें। चैट में टोकन न डालें।",
+              "Apne laptop par neeche ke form se Vercel Hobby jodo. Chat mein token mat bhejo.",
             ][lang]
           }
         </p>
@@ -156,6 +158,10 @@ export default function Hosting({ lang }: { lang: Language }) {
                 ["Disconnect session","सत्र हटाएँ","Session disconnect karo"][lang]:["Connect with Vercel","Vercel से जोड़ें","Vercel se connect karo"][lang].replace("Vercel",names[host])}</button>
                 <p role="status">{notice}</p>
               </div>}
+              {host==="vercel" && a && auth.vercel!=="session" && !busy && !error && <LocalVercel lang={lang} connected={async()=>{
+                message(["Connected for up to one hour. Scan your project again.","एक घंटे तक जुड़ा। प्रोजेक्ट फिर जाँचें।","Ek ghante tak connected. Project dobara scan karo."][lang]);
+                await check();
+              }}/>}
               {a?.usage && <div className="rounded bg-blue-50 p-2">{Object.entries(a.usage).map(([unit,n])=><div key={unit}>{unit} · {n.toLocaleString(undefined,{maximumFractionDigits:8})}</div>)}</div>}
               {a?.billing?<div className="rounded bg-blue-50 p-2">
                 {["Reported team charges since","टीम का शुल्क","Team charges since"][lang]} {a.billing.from} UTC · {a.billing.currency} {a.billing.total.toLocaleString(undefined,{maximumFractionDigits:8})}
@@ -165,7 +171,7 @@ export default function Hosting({ lang }: { lang: Language }) {
               <a href={link} target="_blank" rel="noreferrer" className="text-blue-700 underline">
                 {["Plans and limits", "प्लान और सीमाएँ", "Plans aur limits"][lang]} ↗
               </a>
-              {a?.state !== "connected" && (
+              {host!=="vercel" && a?.state !== "connected" && (
                 <code className="block rounded bg-slate-100 p-2 text-xs">
                   LAUNCHPAD_{host.toUpperCase()}=1
                   <br />

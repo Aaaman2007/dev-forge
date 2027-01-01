@@ -3,7 +3,7 @@ import {randomBytes,createHash} from "node:crypto";
 import {localBrowser} from "./render";
 
 type Provider="vercel"|"railway";
-type Session={host:Provider;binding:string;token:string;team?:string;expires:number};
+type Session={host:Provider;manual?:boolean;project?:string;binding:string;token:string;team?:string;expires:number};
 type Store={sessions:Map<string,Session>;pending:Map<string,{host:Provider;verifier:string;origin:string;nonce:string;expires:number}>;scope:AsyncLocalStorage<Partial<Record<Provider,Session>>>};
 const globalStore=globalThis as typeof globalThis & {launchpadVercel?:Store};
 const store=globalStore.launchpadVercel??={sessions:new Map(),pending:new Map(),scope:new AsyncLocalStorage<Partial<Record<Provider,Session>>>()};
@@ -33,6 +33,22 @@ export function credentials(host:Provider="vercel"){
   if(process.env.LAUNCHPAD_VERCEL==="1" && process.env.VERCEL_TOKEN)
     return {token:process.env.VERCEL_TOKEN,team:process.env.VERCEL_TEAM_ID};
 }
+export function vercelProject(){
+  const session=store.scope.getStore()?.vercel;
+  return session?.manual?session.project:process.env.VERCEL_PROJECT_ID;
+}
+
+export function connectLocal(req:Request,token:string,team:string,project?:string){
+  clean();
+  if(!localBrowser(req))return new Response(null,{status:403});
+  const sid=nonce();
+  store.sessions.delete(cookie(req,key("vercel")));
+  const session:Session={host:"vercel",manual:true,binding:nonce(),team,token,project,expires:Date.now()+3600000};
+  store.sessions.set(sid,session);
+  setTimeout(()=>store.sessions.delete(sid),3600000).unref();
+  return set(Response.json({ok:true},{headers}),key("vercel"),sid,3600);
+}
+
 function config(host:Provider){
   if(host==="railway"){
     const {RAILWAY_CLIENT_ID:id,RAILWAY_CLIENT_SECRET:secret,RAILWAY_REDIRECT_URI:uri}=process.env;
