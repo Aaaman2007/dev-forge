@@ -305,7 +305,7 @@ export default function Launch({
   }
   return (
     <>
-      <section className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
+      <section id="hosting-preview" tabIndex={-1} className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
         <strong className={real ? "text-amber-800" : "text-blue-700"}>{t(real ? "live" : "simulation")}</strong>
         <p className="mt-2">
           {["Recommended", "सुझाव", "Suggestion"][lang]} · <strong>{recommended}</strong> —{" "}
@@ -321,7 +321,7 @@ export default function Launch({
         </p>
         {state === "deploy" && <p className="mt-2 text-slate-600">{["Local execution is disabled. Simulation checks files only. Real hosting may run your code and incur charges.","स्थानीय कोड नहीं चलता। अभ्यास सिर्फ़ फ़ाइलें जाँचता है। होस्ट पर कोड चलने से शुल्क लग सकता है।","Local execution off hai. Simulation sirf files check karta hai. Real hosting par code run aur charges ho sakte hain."][lang]}</p>}
         {state === "deploy" ? (
-          <button className={button} onClick={() => setState("preview")}>
+          <button id="open-preview" className={button} onClick={() => setState("preview")}>
             {t("deploy")}
           </button>
         ) : (

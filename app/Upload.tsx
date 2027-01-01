@@ -150,19 +150,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     });
   }
   const steps = project ? reviewSteps(project,lang) : [];
-  const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
+  const chat = <ProjectChat canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
     count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai && !project?.python && !project?.portable} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
   if (project) {
+    const warning=project.sensitive?<p role="alert" className="my-4 rounded-xl bg-red-50 p-4 text-red-900">{["Possible credentials found. Remove them, rotate exposed keys and check a clean copy. Publishing is blocked.","गुप्त जानकारी मिली हो सकती है। इसे हटाएँ, कुंजी बदलें और साफ़ कॉपी जाँचें। प्रकाशन रोका गया।","Possible credentials mile. Unhe hatao, keys rotate karo aur clean copy check karo. Publishing blocked."][lang]}</p>:null;
     if(project.status!=="found" && project.profile)return <>
       <section className="w-full max-w-2xl pt-4 text-left">
         <button className="cursor-pointer text-sm font-semibold text-blue-700 underline" onClick={reset}>{t(github?"another":"again")}</button>
         <h1 tabIndex={-1} ref={heading} className="my-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
-        <StackReport profile={project.profile} lang={lang}/>
+        {warning}<StackReport profile={project.profile} lang={lang}/>
       </section>{chat}</>;
-    const warning=project.sensitive?<p role="alert" className="my-4 rounded-xl bg-red-50 p-4 text-red-900">{["Possible credentials found. Remove them, rotate exposed keys and check a clean copy. Publishing is blocked.","गुप्त जानकारी मिली हो सकती है। इसे हटाएँ, कुंजी बदलें और साफ़ कॉपी जाँचें। प्रकाशन रोका गया।","Possible credentials mile. Unhe hatao, keys rotate karo aur clean copy check karo. Publishing blocked."][lang]}</p>:null;
     const flagged=project.issues?.length??0;
     const blocked=blockers(project).length>0;
     const stage=expanded?2:blocked?1:3;

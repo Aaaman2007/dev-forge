@@ -84,6 +84,9 @@ export const issueText = {
     ["Keep private values in server-only settings, away from code sent to browsers.",
       "निजी मान सिर्फ़ सर्वर की सेटिंग्स में रखें ताकि वे ब्राउज़र तक न पहुँचें।",
       "Private values sirf server ki settings mein rakho taaki woh browser tak na jaayein."]],
+  syntaxError: [
+    ["The startup file has invalid JavaScript","स्टार्ट फ़ाइल में JavaScript की गलती है","Start file mein JavaScript error hai"],
+    ["Check the file named in the start command for missing brackets or quotes, then upload again.","स्टार्ट कमांड की फ़ाइल में कोष्ठक और उद्धरण जाँचकर फिर अपलोड करें।","Start file ke brackets aur quotes check karke phir upload karo."]],
   scanLimited: [
     ["Part of the server check was skipped", "सर्वर की जाँच अधूरी रही", "Server check adhura raha"],
     ["Check the server’s port manually because some files exceeded the reading limit.",

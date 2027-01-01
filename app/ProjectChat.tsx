@@ -33,10 +33,10 @@ const labels = {
 } as const;
 
 type Props = {
-  file?:File; uploading:boolean; choose:(file?:File)=>void; upload:()=>Promise<void>;
+  canPreview:boolean;file?:File; uploading:boolean; choose:(file?:File)=>void; upload:()=>Promise<void>;
   error?:string; review:()=>void; project?:ProjectResult; lang:Language; done:Set<number>; count:number; ai:boolean };
 
-export default function ProjectChat({project,lang,done,count,ai,file,uploading,choose,upload,error,review}:Props) {
+export default function ProjectChat({canPreview,project,lang,done,count,ai,file,uploading,choose,upload,error,review}:Props) {
   const [open,setOpen] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -177,6 +177,12 @@ export default function ProjectChat({project,lang,done,count,ai,file,uploading,c
       className="mt-3 w-full cursor-pointer rounded-xl bg-blue-50 p-3 font-semibold text-blue-800 hover:bg-blue-100">
       {t("review")} · {project.fixes.length} →
     </button>}
+    {canPreview && <button
+      className="mt-3 w-full rounded-xl bg-blue-600 p-3 font-semibold text-white" onClick={()=>{
+        setOpen(false);
+        document.getElementById("open-preview")?.click();
+        document.getElementById("hosting-preview")?.focus();
+      }}>{["Review hosting options","होस्टिंग विकल्प देखें","Hosting options dekho"][lang]} →</button>}
     {ai && !!project?.fixes?.length && <div className="mt-3 text-slate-600">
       <button className="mr-2 cursor-pointer font-semibold text-blue-700 underline" disabled={busy}
         onClick={prioritize}>{busy?t("wait"):prompts.ai[lang]}</button>

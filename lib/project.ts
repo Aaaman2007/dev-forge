@@ -78,7 +78,8 @@ export class ProjectDetector {
       next:"Check the suggested hosting requirements before publishing."};
     if(!this.count){
       const portable=portableProject(profile,this.files,this.scan.inspected,approval);
-      if(portable && (profile.kind!=="static" || ![...this.files].some(p=>/(^|\/)(app|index|server)\.[cm]?js$/.test(p)&&/\.listen\s*\(/.test(this.sources.select(".").files.get(p)?.toString()??""))))return portable;
+      const staticSources=portable&&profile.kind==="static"?this.sources.select("."):undefined;
+      if(portable && (profile.kind!=="static" || ![...this.files].some(p=>/(^|\/)(app|index|server)\.[cm]?js$/.test(p)&&/\.listen\s*\(/.test(staticSources?.files.get(p)?.toString()??""))))return portable;
       if(profile.kind==="python")return pythonProject(profile,this.files,this.scan.inspected,approval)??analysis;
     }
     if(this.count===1 && profile.mixed)return analysis;
@@ -150,7 +151,7 @@ export class ProjectDetector {
     const prefix = this.root === "." ? "" : this.root + "/";
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
     const staticDirs=["dist","build","out"].filter(path=>files.has(path+"/index.html"));
-    const issues = detectIssues(fields, files, sources, runtime, environment);
+    const issues = detectIssues(fields, files, sources, runtime, environment, this.root);
     const undeclared=new Set<string>();
     issues.push(...importIssues(fields,files,sources,prefix,undeclared));
     const lock=this.locks===1 && this.lock?.path===prefix+"package-lock.json"?this.lock.data:undefined;

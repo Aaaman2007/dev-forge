@@ -6,7 +6,7 @@ import {strToU8,zipSync,unzipSync,strFromU8} from "fflate";
 import {POST as upload} from "../app/api/upload/route";
 import {POST as settings} from "../app/api/settings/route";
 import {POST as railway} from "../app/api/railway/setup/route";
-import {member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
+import {socialCallback,member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
 import {validateZip} from "../lib/zip";
 import {configured} from "../lib/hosting";
 
@@ -129,3 +129,43 @@ test("workspace separates users, hides shared tokens and revokes sessions on log
     expect(member(req({}, {},b))?.name).toBe("beta");
   }finally{rmSync(dir,{recursive:true,force:true});}
 },20000);
+
+test.each(["github","google"])("single use %s login is bound to the linked account and browser",async provider=>{
+  const dir=mkdtempSync(join(tmpdir(),"launchpad-login-"));
+  vi.stubEnv("LAUNCHPAD_DATA_DIR",dir);vi.stubEnv("LAUNCHPAD_ACCOUNTS","1");
+  vi.stubEnv("LAUNCHPAD_LOGIN_ORIGIN",local.origin);
+  vi.stubEnv("LAUNCHPAD_"+provider.toUpperCase()+"_ID","client");
+  vi.stubEnv("LAUNCHPAD_"+provider.toUpperCase()+"_SECRET","fake-secret");
+  const mock=vi.fn().mockImplementation(async(url:string)=>Response.json(url.includes("token")?{access_token:"dummy"}:{id:123,sub:"abc"}));
+  vi.stubGlobal("fetch",mock);
+  try{
+    const register=await workspace(req({action:"register"},{name:"alpha",password:"sample-test-only-passphrase"}));
+    const cookie=register.headers.get("set-cookie")!.split(";")[0];
+    async function begin(login:string){
+      const start=await workspace(req({action:"social",provider},{},login));
+      const url=new URL((await start.json()).url);
+      expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      const callback=url.searchParams.get("redirect_uri")+"?code=abc&state="+url.searchParams.get("state");
+      return new Request(callback,{headers:{...local,cookie:[start.headers.get("set-cookie")!.split(";")[0],login].join("; ")}});
+    }
+    const first=await begin(cookie);
+    expect((await socialCallback(new Request(first.url,{headers:local}))).headers.get("location")).toContain("failed");
+    expect(mock).not.toHaveBeenCalled();
+    expect((await socialCallback(first)).headers.get("location")).toBe("/");
+    expect((await socialCallback(first)).headers.get("location")).toContain("failed");
+    await workspace(req({action:"logout"},{},cookie));
+    const login=await socialCallback(await begin(""));
+    const sid=login.headers.getSetCookie().find(c=>c.startsWith("lp_workspace"))!;
+    expect(member(req({}, {},sid))?.name).toBe("alpha");
+    await workspace(req({action:"unlink",provider},{},sid));
+    expect((await socialCallback(await begin(""))).headers.get("location")).toContain("failed");
+  }finally{rmSync(dir,{recursive:true,force:true});}
+},15000);
+
+test("Node entry syntax is checked statically, including automatic ES module detection",async()=>{
+  for(const code of ["const bad = ;","import fs from 'node:fs'; throw Error('never run')"]){
+    const bytes=zip({"package.json":JSON.stringify({scripts:{start:"node server.js"}}),"server.js":code});
+    const result=await (await upload(req({},bytes))).json();
+    expect(result.project.issues.some((i:{code:string})=>i.code==="syntaxError")).toBe(code.startsWith("const"));
+  }
+});

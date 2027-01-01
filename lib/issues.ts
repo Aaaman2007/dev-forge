@@ -1,8 +1,9 @@
+import {parse} from "acorn";
 import type { EnvironmentReport } from "./environment";
 import { developmentStart, type Runtime } from "./runtime";
 import { tokens, type Sources } from "./sources";
 
-export type IssueCode = "manifestMissing" | "dependencyMissing" | "importMissing" | "startMissing" | "devStart" | "startConflict" | "entryMissing" |
+export type IssueCode = "syntaxError" | "manifestMissing" | "dependencyMissing" | "importMissing" | "startMissing" | "devStart" | "startConflict" | "entryMissing" |
   "buildMissing" | "configMissing" | "nodeConflict" | "fixedPort" | "invalidPort" |
   "localOnly" | "settingMissing" | "publicSecret" | "scanLimited";
 export type Issue = { code: IssueCode; priority: "fix" | "review"; name?: string };
@@ -73,13 +74,13 @@ function portIssues(sources: Sources, flag: (code: IssueCode) => void) {
 }
 
 export function detectIssues(fields: Record<string, unknown>, files: Set<string>,
-  sources: Sources, runtime: Runtime, env: EnvironmentReport): Issue[] {
+  sources: Sources, runtime: Runtime, env: EnvironmentReport, root="."): Issue[] {
   const issues: Issue[] = [];
   const seen = new Set<IssueCode>();
   function flag(code: IssueCode) {
     if (seen.has(code)) return;
     seen.add(code);
-    const fix = ["nodeConflict", "startConflict", "invalidPort"].includes(code);
+    const fix = ["syntaxError","nodeConflict", "startConflict", "invalidPort"].includes(code);
     issues.push({code, priority: fix ? "fix" : "review"});
   }
   const scripts = (fields.scripts ?? {}) as Record<string, unknown>;
@@ -92,6 +93,23 @@ export function detectIssues(fields: Record<string, unknown>, files: Set<string>
 
   const entry = /^node\s+["']?([\w./-]+\.[cm]?[jt]s)["']?(?:\s|$)/.exec(start);
   const output = entry && relative(entry[1]);
+  // Parse only the explicit Node entry, without resolving or executing imports.
+  if(output && /\.[cm]?js$/.test(output) && !build && !script(scripts,"prestart")){
+    const source=sources.files.get(root==="."?output:root+"/"+output);
+    if(source && source.length<=65536){
+      const module=output.endsWith(".mjs") || (output.endsWith(".js") && fields.type==="module");
+      try{
+        parse(source.toString("utf8"),{ecmaVersion:"latest",sourceType:module?"module":"script",allowReturnOutsideFunction:!module});
+      }catch(error){
+        if(error instanceof SyntaxError){
+          if(!module&&output.endsWith(".js")&&!fields.type){
+            try{parse(source.toString("utf8"),{ecmaVersion:"latest",sourceType:"module"});}
+            catch{flag("syntaxError");}
+          }else flag("syntaxError");
+        }else flag("scanLimited");
+      }
+    }
+  }
   const buildsOnStart = /\bnext\s+build\b/.test(start + " " + script(scripts, "prestart"));
   if (!build && !buildsOnStart && /\bnext\s+start\b/.test(start) && !files.has(".next/BUILD_ID"))
     flag("buildMissing");
