@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Preflight from "./Preflight";
+import { samplePage } from "../lib/demo";
 import { archiveRequest } from "../lib/repository";
 import { messages, type Language } from "../lib/messages";
 import type { ProjectResult } from "../lib/project";
@@ -137,6 +139,7 @@ type State =
   | "unverified";
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
+  demo:boolean;
   targets: Record<Direct|"account"|"railwayAccount", string>;
   fixed: boolean;
   ai: boolean;
@@ -150,6 +153,7 @@ type Props = {
   review: (cause?:Cause) => void;
 };
 export default function Launch({
+  demo,
   targets,
   fixed,
   ai,
@@ -250,7 +254,7 @@ export default function Launch({
   }, [state, failure, host, job]);
 
   async function submit() {
-    if (active.current || (real && (!approved || !available))) return;
+    if (active.current || (real && (demo || !approved || !available))) return;
     active.current = true;
     setJob("");
     setDestination("");
@@ -337,6 +341,7 @@ export default function Launch({
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
               <>
+                {!demo && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
                 {available && (
                   <label className="mt-3 block">
                     {["Hosting provider", "होस्टिंग सेवा", "Hosting provider"][lang]}
@@ -355,7 +360,7 @@ export default function Launch({
                     </select>
                   </label>
                 )}
-                {available ? (
+                {demo ? null : available ? (
                   <label className="mt-3 flex items-center gap-2 font-semibold">
                     <input
                       type="checkbox"
@@ -370,7 +375,7 @@ export default function Launch({
                 ) : (
                   <a
                     className="mt-2 block text-blue-700 underline"
-                    href="https://github.com/Aaaman2007/dev-forge/blob/phase-18-ai-deployment-agent/README.md#direct-hosting"
+                    href="https://github.com/Aaaman2007/dev-forge/blob/phase-21-deployment-preflight/README.md#direct-hosting"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -457,6 +462,10 @@ export default function Launch({
                     {["Retry with approval", "अनुमति लेकर फिर प्रयास करें", "Approval ke saath retry"][lang]}
                   </button>
                 )}
+                {demo && state==="simulated" && <div className="mt-3">
+                  <h3 className="font-semibold">{["Built-in preview · local only","स्थानीय नमूना","Local sample preview"][lang]}</h3>
+                  <iframe title="Campus café" sandbox="" srcDoc={samplePage} className="mt-2 h-72 w-full rounded-xl border border-slate-200"/>
+                </div>}
                 {state === "sample" && <p>{remedies.port[lang]}</p>}
                 {state === "verified" && <Live lang={lang} url={url} />}
                 {["unverified", "paused"].includes(state) && (

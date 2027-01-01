@@ -1,4 +1,15 @@
-# Launchpad · Upload, repair and deploy (Phase 20)
+# Launchpad · Upload, repair and deploy (Phase 21)
+
+## Quick local demo
+
+With Node 24 installed, run `npm ci` then `npm run dev -- --hostname 127.0.0.1` and visit [Launchpad](http://127.0.0.1:3000). No account or ZIP is needed.
+
+1. Choose **Try a local demo** on the ZIP tab. The built-in campus café sample goes through the normal scanner.
+2. Open **Fix Errors & Add Missing Files**. Review and select the three edits for the start command, Node version and port. Click **Approve & Recheck Copy (3)**.
+3. Choose **Deploy My App** then **Run simulation**. A local preview shows the built-in menu. It uses fixed sample markup and never executes uploaded code. Real hosting options and AI repair requests are disabled in this sample flow.
+4. Select **Check another ZIP** to return to your own project.
+
+For a regular project, **Check Vercel setup** in the Vercel preview reads account and target metadata only. The account must match the current scan. A missing team plan stays unknown. The check does not upload files to Vercel, create a project, check write permissions or guarantee zero charges. For a strict no-charge test stay in simulation.
 
 ## Try the complete workflow without publishing
 

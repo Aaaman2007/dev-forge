@@ -27,12 +27,13 @@ const flow={
 } as const;
 
 type Targets=Record<"railwayAccount"|"account"|"vercel"|"railway"|"netlify",string>;
-function targets(response:Response):Targets{
-  const get=(key:string)=>response.headers.get("x-launchpad-"+key)??"";
+function targets(response?:Response):Targets{
+  const get=(key:string)=>response?.headers.get("x-launchpad-"+key)??"";
   return {railwayAccount:get("railway-account"),account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
 }
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
+  const [demo,setDemo]=useState(false);
   const [github, setGithub] = useState(false);
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File>();
@@ -65,13 +66,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setError(issue);
   }
 
-  async function upload() {
+  async function upload(sample=false) {
     if (busy) return;
-    const input = github ? repositoryId(link) : file;
-    if (!input) return setError(github ? "repoLink" : "type");
+
     setBusy(true);
     setError(undefined);
     try {
+      let input=github ? repositoryId(link) : file;
+      if(sample){
+        const r=await fetch("/api/demo");
+        if(!r.ok)throw Error();
+        input=new File([await r.blob()],"campus-cafe.zip",{type:"application/zip"});
+      }
+      if(!input)return setError(github?"repoLink":"type");
       const response = await fetch("/api/upload", archiveRequest(input));
       const result: { project?: ProjectResult; code?: Problem } = await response.json();
       if (!response.ok || !result.project) setError(result.code ?? "broken");
@@ -79,7 +86,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       else {
         const source = response.headers.get("x-launchpad-source");
         if (source) {
-          setOriginal({file:input, source,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on", ai:response.headers.get("x-launchpad-ai") === "on"});
+          setDemo(sample);
+          setOriginal({file:input, source,targets:sample?targets():targets(response),direct:!sample && response.headers.get("x-launchpad-direct")==="on", ai:!sample && response.headers.get("x-launchpad-ai") === "on"});
         }
         setDeployment(typeof input==="string" ? {repo:input,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")} : undefined);
         setLink("");
@@ -99,7 +107,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     const {project:checked}=await response.json();
     const source=response.headers.get("x-launchpad-source");
     if(!response.ok || checked?.status!=="found" || !source) throw new Error();
-    setOriginal({file:copy,source,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on",ai:response.headers.get("x-launchpad-ai")==="on"});
+    setOriginal({file:copy,source,targets:demo?targets():targets(response),direct:!demo && response.headers.get("x-launchpad-direct")==="on",ai:!demo && response.headers.get("x-launchpad-ai")==="on"});
     setDeployment(undefined);
     diagnose(undefined);
     setCorrected(copy);
@@ -110,6 +118,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
 
   function reset(){
+    setDemo(false);
     diagnose(undefined);
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
             setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
@@ -126,7 +135,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
     count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
     error={error && problems[error][lang]}
-    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={upload}
+    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
   if (project) {
     const flagged=project.issues?.length??0;
@@ -156,6 +165,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             reset();
           }}>{t(github?"another":"again")}</button>
         </div>
+        {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
         <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
           {corrected && <strong className="mb-1 block">{f("checked")}</strong>}
@@ -170,7 +180,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
+        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
         <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}
@@ -212,11 +222,15 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
           onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
       <p className="my-4 text-sm text-slate-600">{t("privacy")}</p>
-      <button type="button" disabled={!file || busy} onClick={upload}
+      <button type="button" disabled={!file || busy} onClick={()=>void upload()}
         className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600">
         {busy ? t("busy") : t("upload")}
       </button>
       </>}
+      {!github && !file && <button type="button" disabled={busy} onClick={()=>void upload(true)}
+        className="mt-4 w-full cursor-pointer rounded-xl border border-blue-200 py-3 font-semibold text-blue-700 hover:bg-blue-50">
+        {["Try a local demo","स्थानीय डेमो आज़माएँ","Local demo try karo"][lang]}
+      </button>}
       {error && <p role="alert" className="mt-4 text-sm text-red-800">{problems[error][lang]}</p>}
       <FailureHelp lang={lang} />
     </section>{chat}</>

@@ -1,6 +1,6 @@
 import {bandwidth,renderUsage,railwayUsage} from "./usage";
 import {totals} from "./billing";
-import {credentials,authMode} from "./vercel-session";
+import {credentials,authMode,sessionBinding} from "./vercel-session";
 import { renderConfig, localBrowser } from "./render";
 import { diagnose } from "./diagnosis";
 
@@ -75,7 +75,7 @@ export async function railwayService(signal: AbortSignal) {
   ).serviceInstance;
 }
 const label = (s: unknown) => (typeof s === "string" && /^[\w .@-]{1,90}$/.test(s) ? s : undefined);
-async function verify(host: Host, signal: AbortSignal) {
+async function verify(host: Host, signal: AbortSignal, includeUsage=true) {
   switch (host) {
     case "vercel": {
       const team = credentials()?.team;
@@ -89,7 +89,7 @@ async function verify(host: Host, signal: AbortSignal) {
       if (project && target?.id !== project) throw Error();
       const to=new Date(),from=new Date(Date.UTC(to.getUTCFullYear(),to.getUTCMonth(),1));
       const params=new URLSearchParams({from:from.toISOString(),to:to.toISOString()});
-      const billing=team?await provider(host,"/v1/billing/charges?"+params,AbortSignal.any([signal,AbortSignal.timeout(4000)]))
+      const billing=team && includeUsage?await provider(host,"/v1/billing/charges?"+params,AbortSignal.any([signal,AbortSignal.timeout(4000)]))
         .then(totals).catch(()=>undefined):undefined;
       return {
         ...(billing?{billing:{...billing,from:from.toISOString().slice(0,10)}}:{}),
@@ -130,6 +130,21 @@ async function verify(host: Host, signal: AbortSignal) {
       return { usage,account: label(env.RAILWAY_SERVICE_ID), target: label(service.serviceName) };
     }
   }
+}
+export async function preflight(req: Request) {
+  const respond=(state:string,info:object={})=>Response.json({state,...info},{headers:{"Cache-Control":"no-store"}});
+  if(!localBrowser(req)) return respond("local");
+  if(!configured("vercel"))return respond("off");
+  if((req.headers.get("x-launchpad-account")??"")!==sessionBinding() ||
+      (req.headers.get("x-launchpad-target")??"")!==(env.VERCEL_PROJECT_ID??""))return respond("changed");
+  try{
+    const identity=await verify("vercel",AbortSignal.any([req.signal,AbortSignal.timeout(8000)]),false);
+    const team=!!credentials()?.team;
+    const plan=team?identity.plan?.toLowerCase():undefined;
+    return respond(plan==="hobby"?"hobby":plan?"other":"unknown",{
+      account:identity.account,plan,target:identity.target,existing:!!env.VERCEL_PROJECT_ID,
+    });
+  }catch{return respond("unverified");}
 }
 export async function connections(req: Request) {
   if (!localBrowser(req)) return Response.json([], { status: 403 });
