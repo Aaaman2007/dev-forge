@@ -1,10 +1,11 @@
+import {accounts,workspaceKey} from "./workspace";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {randomBytes,createHash} from "node:crypto";
 import {localBrowser} from "./render";
 
 type Provider="vercel"|"railway";
-type Session={host:Provider;manual?:boolean;project?:string;binding:string;token:string;team?:string;expires:number};
-type Store={sessions:Map<string,Session>;pending:Map<string,{host:Provider;verifier:string;origin:string;nonce:string;expires:number}>;scope:AsyncLocalStorage<Partial<Record<Provider,Session>>>};
+type Session={owner?:string;host:Provider;manual?:boolean;project?:string;binding:string;token:string;team?:string;expires:number};
+type Store={sessions:Map<string,Session>;pending:Map<string,{owner?:string;host:Provider;verifier:string;origin:string;nonce:string;expires:number}>;scope:AsyncLocalStorage<Partial<Record<Provider,Session>>>};
 const globalStore=globalThis as typeof globalThis & {launchpadVercel?:Store};
 const store=globalStore.launchpadVercel??={sessions:new Map(),pending:new Map(),scope:new AsyncLocalStorage<Partial<Record<Provider,Session>>>()};
 const nonce=()=>randomBytes(32).toString("hex");
@@ -19,7 +20,7 @@ export function withSession<T>(req:Request,fn:()=>T){
   const scoped:Partial<Record<Provider,Session>>={};
   if(localBrowser(req)) for(const host of ["vercel","railway"] as const){
     const session=store.sessions.get(cookie(req,key(host)));
-    if(session?.host===host)scoped[host]=session;
+    if(session?.host===host&&(!accounts()||session.owner===workspaceKey(req)))scoped[host]=session;
   }
   return store.scope.run(scoped,fn);
 }
@@ -28,6 +29,7 @@ export const sessionBinding=(host:Provider="vercel")=>store.scope.getStore()?.[h
 export function credentials(host:Provider="vercel"){
   const session=store.scope.getStore()?.[host];
   if(session)return session;
+  if(accounts())return;
   if(host==="railway")return process.env.LAUNCHPAD_RAILWAY==="1" && process.env.RAILWAY_API_TOKEN?
     {token:process.env.RAILWAY_API_TOKEN,team:undefined}:undefined;
   if(process.env.LAUNCHPAD_VERCEL==="1" && process.env.VERCEL_TOKEN)
@@ -35,7 +37,7 @@ export function credentials(host:Provider="vercel"){
 }
 export function vercelProject(){
   const session=store.scope.getStore()?.vercel;
-  return session?.manual?session.project:process.env.VERCEL_PROJECT_ID;
+  return session?.manual||accounts()?session?.project:process.env.VERCEL_PROJECT_ID;
 }
 
 export function connectLocal(req:Request,token:string,team:string,project?:string){
@@ -43,7 +45,7 @@ export function connectLocal(req:Request,token:string,team:string,project?:strin
   if(!localBrowser(req))return new Response(null,{status:403});
   const sid=nonce();
   store.sessions.delete(cookie(req,key("vercel")));
-  const session:Session={host:"vercel",manual:true,binding:nonce(),team,token,project,expires:Date.now()+3600000};
+  const session:Session={owner:workspaceKey(req),host:"vercel",manual:true,binding:nonce(),team,token,project,expires:Date.now()+3600000};
   store.sessions.set(sid,session);
   setTimeout(()=>store.sessions.delete(sid),3600000).unref();
   return set(Response.json({ok:true},{headers}),key("vercel"),sid,3600);
@@ -78,7 +80,7 @@ export function begin(req:Request,host:Provider="vercel"){
   if(!c || c.uri!==req.headers.get("origin")+"/api/"+host || store.pending.size>=30) return new Response(null,{status:400});
   const state=nonce(),binding=nonce();
   const verifier=nonce();
-  store.pending.set(state,{host,verifier,nonce:binding,origin:new URL(c.uri).origin,expires:Date.now()+600000});
+  store.pending.set(state,{owner:workspaceKey(req),host,verifier,nonce:binding,origin:new URL(c.uri).origin,expires:Date.now()+600000});
   const params=new URLSearchParams({client_id:c.id,redirect_uri:c.uri,response_type:"code",scope:"openid project:member",
     state,code_challenge_method:"S256",code_challenge:createHash("sha256").update(verifier).digest("base64url")});
   const url=host==="railway"?"https://backboard.railway.com/oauth/auth?"+params:"https://vercel.com/integrations/"+c.slug+"/new?state="+state;
@@ -89,7 +91,7 @@ export async function callback(req:Request,host:Provider="vercel"){
   const c=config(host),url=new URL(req.url);
   const state=url.searchParams.get("state")??"",code=url.searchParams.get("code");
   const pending=store.pending.get(state);
-  if(!c || !pending || pending.host!==host || req.headers.get("host")!==new URL(c.uri).host || pending.origin!==new URL(c.uri).origin ||
+  if(!c || !pending || (accounts() && pending.owner!==workspaceKey(req)) || pending.host!==host || req.headers.get("host")!==new URL(c.uri).host || pending.origin!==new URL(c.uri).origin ||
     cookie(req,"lp_state")!==pending.nonce) return new Response("Invalid or expired connection.",{status:400,headers});
   store.pending.delete(state);
   const finish=(ok:boolean)=>set(new Response(null,{status:303,headers:{...headers,Location:pending.origin+"/?hosting="+(ok?"connected":"failed")}}),"lp_state","",0);
@@ -107,7 +109,7 @@ export async function callback(req:Request,host:Provider="vercel"){
     if(!Number.isFinite(seconds) || seconds<1) return finish(false);
     store.sessions.delete(cookie(req,key(host)));
     const sid=nonce();
-    store.sessions.set(sid,{host,binding:nonce(),token:data.access_token,team:data.team_id??undefined,expires:Date.now()+seconds*1000});
+    store.sessions.set(sid,{owner:workspaceKey(req),host,binding:nonce(),token:data.access_token,team:data.team_id??undefined,expires:Date.now()+seconds*1000});
     return set(finish(true),key(host),sid,Math.floor(seconds));
   }catch{return finish(false);}
 }

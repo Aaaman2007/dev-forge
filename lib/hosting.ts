@@ -19,13 +19,12 @@ export function configured(host: Host) {
       return !!renderConfig();
     case "railway":
       return (
-        env.LAUNCHPAD_RAILWAY === "1" &&
-        !!env.RAILWAY_API_TOKEN &&
+        !!credentials("railway") &&
         valid(env.RAILWAY_SERVICE_ID) &&
         valid(env.RAILWAY_ENVIRONMENT_ID)
       );
     case "netlify":
-      return env.LAUNCHPAD_NETLIFY === "1" && !!env.NETLIFY_AUTH_TOKEN && valid(env.NETLIFY_SITE_ID);
+      return env.LAUNCHPAD_ACCOUNTS!=="1" && env.LAUNCHPAD_NETLIFY === "1" && !!env.NETLIFY_AUTH_TOKEN && valid(env.NETLIFY_SITE_ID);
   }
 }
 

@@ -5,3 +5,18 @@ body {
   color: #142349;
   font-family: Arial, Helvetica, sans-serif;
 }
+
+button:not(:disabled), summary { cursor: pointer; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #6096ff; outline-offset: 3px; }
+.night { color-scheme: dark; }
+.night body { background: radial-gradient(ellipse at 50% 20%,#162d54,transparent 64%),#081223; color:#e6efff; }
+.night :is(.bg-white,.bg-slate-50,.bg-slate-100,.bg-slate-200,.bg-white\/90,.bg-blue-50,.bg-blue-50\/50,dialog,select,input:not([type=checkbox])) { background-color:#142642; color:#e6efff; }
+.night :is(.text-slate-500,.text-slate-600,.text-slate-700,.text-slate-800,.text-slate-900) { color:#c7d5ee; }
+.night :is(.text-blue-600,.text-blue-700,.text-blue-800,.text-blue-900) { color:#8bbcff; }
+.night :is(.border-slate-200,.border-blue-100,.border-blue-200,.border-slate-300) { border-color:#3b5376; }
+.night :is(.bg-amber-50,.bg-red-50) { background-color:#41292b; color:#ffdfbf; }
+.night :is(.text-red-700,.text-red-800,.text-amber-800,.text-amber-900,.text-amber-950) { color:#ffc8a6; }
+.night .bg-emerald-50 { background-color:#113331; color:#b9ffdb; }
+.night :is(.text-emerald-700,.text-emerald-800,.text-emerald-900,.text-emerald-950) { color:#85e8bf; }
+.night button:not(:disabled):hover { background-color:#274e88; color:white; }
+.night button:disabled { background-color:#354860; color:#c7d5ee; }

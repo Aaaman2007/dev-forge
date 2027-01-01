@@ -3,6 +3,8 @@
 import { archiveRequest, repositoryId } from "../lib/repository";
 import type {Source} from "./Deploy";
 import LiveCheck from "./LiveCheck";
+import PythonReport from "./PythonReport";
+import StackReport from "./StackReport";
 import Launch from "./Launch";
 import {blockers} from "../lib/workflow";
 import FailureHelp from "./FailureHelp";
@@ -40,6 +42,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File>();
   const [original,setOriginal] = useState<{file:File | string; source:string; ai:boolean;direct:boolean;targets:Targets}>();
+  const [undo,setUndo]=useState<{project:ProjectResult;original:NonNullable<typeof original>;deployment?:Source}>();
   const [corrected,setCorrected]=useState<File>();
   const [download,setDownload]=useState("");
   useEffect(()=>{
@@ -84,6 +87,13 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       const response = await fetch("/api/upload", archiveRequest(input));
       const result: { project?: ProjectResult; code?: Problem } = await response.json();
       if (!response.ok || !result.project) setError(result.code ?? "broken");
+      else if (result.project.status==="analysis" || result.project.status==="multiple" && result.project.profile) {
+        setOriginal(undefined);
+        setDeployment(undefined);
+        setProject(result.project);
+        setLink("");
+        onReview(true);
+      }
       else if (result.project.status !== "found") setError(result.project.status);
       else {
         const source = response.headers.get("x-launchpad-source");
@@ -109,6 +119,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     const {project:checked}=await response.json();
     const source=response.headers.get("x-launchpad-source");
     if(!response.ok || checked?.status!=="found" || !source) throw new Error();
+    if(project&&original&&!undo)setUndo({project,original,deployment});
     setOriginal({file:copy,source,targets:demo?targets():targets(response),direct:!demo && response.headers.get("x-launchpad-direct")==="on",ai:!demo && response.headers.get("x-launchpad-ai")==="on"});
     setDeployment(undefined);
     diagnose(undefined);
@@ -119,8 +130,13 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setSession(n=>n+1);
   }
 
+  function restore(){
+    if(!undo)return;
+    setOriginal(undo.original);setProject(undo.project);setDeployment(undo.deployment);
+    setUndo(undefined);setCorrected(undefined);setSession(n=>n+1);setExpanded(false);diagnose(undefined);
+  }
   function reset(){
-    setDemo(false);
+    setUndo(undefined);setDemo(false);
     diagnose(undefined);
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
             setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
@@ -134,12 +150,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     });
   }
   const steps = project ? reviewSteps(project,lang) : [];
-  const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
-    count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
+  const chat = <ProjectChat canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
+    count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai && !project?.python && !project?.portable} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
   if (project) {
+    const warning=project.sensitive?<p role="alert" className="my-4 rounded-xl bg-red-50 p-4 text-red-900">{["Possible credentials found. Remove them, rotate exposed keys and check a clean copy. Publishing is blocked.","गुप्त जानकारी मिली हो सकती है। इसे हटाएँ, कुंजी बदलें और साफ़ कॉपी जाँचें। प्रकाशन रोका गया।","Possible credentials mile. Unhe hatao, keys rotate karo aur clean copy check karo. Publishing blocked."][lang]}</p>:null;
+    if(project.status!=="found" && project.profile)return <>
+      <section className="w-full max-w-2xl pt-4 text-left">
+        <button className="cursor-pointer text-sm font-semibold text-blue-700 underline" onClick={reset}>{t(github?"another":"again")}</button>
+        <h1 tabIndex={-1} ref={heading} className="my-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
+        {warning}<StackReport profile={project.profile} lang={lang}/>
+      </section>{chat}</>;
     const flagged=project.issues?.length??0;
     const blocked=blockers(project).length>0;
     const stage=expanded?2:blocked?1:3;
@@ -169,11 +192,22 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         </div>
         {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
-        <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
+        {warning}
+        {project.portable && <section className="mt-3 rounded-xl border border-blue-100 bg-white p-4">
+          <strong>{project.portable.runtime} · {project.portable.kind==="static"?"Netlify":"Railway"}</strong>
+          <p className="mt-1 text-sm">{(project.portable.kind==="static"?["Only public web assets will be packaged. Check images and links before replacing your site.","सिर्फ़ वेबसाइट की फ़ाइलें पैक होंगी। फ़ोटो और लिंक जाँचें।","Sirf web assets pack honge. Images aur links check karo."]:project.portable.generated?
+            ["Review both proposed files. Confirm the runtime and port before building.","दोनों फ़ाइलों में रनटाइम और पोर्ट जाँचें।","Dono files ka runtime aur port check karo."]:
+            ["Check Dockerfile commands and the hosting port. No container has run.","Dockerfile और पोर्ट जाँचें। कंटेनर नहीं चला है।","Dockerfile aur port check karo. Container run nahi hua."])[lang]}</p>
+        </section>}
+        {project.python && corrected && <p role="status" className="mt-3 text-emerald-800">{f("checked")}</p>}
+        {project.python && <PythonReport project={project} lang={lang}/>}
+        {!project.python && !project.portable && project.profile && <StackReport profile={project.profile} lang={lang}/>}
+        {!project.python && <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
           {corrected && <strong className="mb-1 block">{f("checked")}</strong>}
           {flagged ? issueLabels.summary[lang]+" · "+flagged : issueLabels.clear[lang]}
-        </p>
+        </p>}
         {corrected && download && <a className="mt-3 inline-block font-semibold text-blue-700 underline" href={download} download="launchpad-copy.zip">{f("download")}</a>}
+        {undo&&<button type="button" onClick={restore} className="ml-3 text-sm font-semibold text-blue-700 underline">{["Undo all edits","सभी बदलाव हटाएँ","Saare edits undo karo"][lang]}</button>}
         {flagged>0 && rows(steps.filter(step=>!!step.priority))}
         {flagged>0 && original && <div ref={review} tabIndex={-1} className="scroll-mt-4">
           <FixReview cause={failureCause} key={original.source+(failureCause??"")} open={expanded} setOpen={setExpanded} lang={lang}
@@ -182,11 +216,11 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={deployment} review={showReview}/>}
-        <details className="mt-5" open={!flagged}>
+        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={project.python||project.portable?undefined:deployment} review={showReview}/>}
+        {!project.python && !project.portable && <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}
-        </details>
+        </details>}
       </section>{chat}</>
     );
   }

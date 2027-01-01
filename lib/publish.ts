@@ -1,3 +1,4 @@
+import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
@@ -24,12 +25,14 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
       signal.throwIfAborted();
       if (entry.fileName.endsWith("/") || !entry.fileName.startsWith(prefix)) continue;
       const file = entry.fileName.slice(prefix.length);
+      if(project.portable?.kind==="static" && !publicAsset(file))continue;
       if (
-        /(^|\/)(?:node_modules|\.git|\.vercel|\.next|\.env(?:\..*)?|\.npmrc|\.yarnrc(?:\.yml)?|\.ssh|\.aws|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials(?:\.json)?)(?:\/|$)|\.(pem|key|pfx|p12|sqlite|db|log|zip)$/i.test(
+        /(^|\/)(?:node_modules|\.git|\.vercel|\.next|\.env(?:\..*)?|\.npmrc|\.yarnrc(?:\.yml)?|\.ssh|\.aws|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials(?:\.json)?)(?:\/|$)|\.(pem|key|pfx|p12|sqlite3?|db|db-wal|db-shm|sqlite3?-(?:wal|shm|journal)|pyc|log|zip)$/i.test(
           file,
         )
       )
         continue;
+      if(project.python && /(^|\/)(?:venv|\.venv|__pycache__|\.pytest_cache|instance|\.streamlit|\.config|\.idea|\.vscode)(?:\/|$)/i.test(file))continue;
       total += entry.uncompressedSize;
       if (total > 12 * 1024 * 1024 || files.length >= 1000) throw new Error();
       const stream = await zip.openReadStreamPromise(entry);
@@ -47,7 +50,8 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
         data.fill(0);
       }
     }
-    if (!files.some((f) => f.file === "package.json")) throw new Error();
+    const required=project.portable?[project.portable.kind==="static"?"index.html":"Dockerfile"]:project.python?[project.python.entry.split(":")[0]+".py","requirements.txt","Procfile"]:["package.json"];
+    if (!required.every(name=>files.some(f=>f.file===name)))throw new Error();
     return files;
   } finally {
     zip.close();
@@ -84,6 +88,16 @@ export async function launch(
   )
     return reply("blocked");
   if (project.status !== "found" || blockers(project).length) return reply("blocked");
+  if(real && project.portable){
+    if(project.portable.kind==="static" ? mode!=="netlify" : mode!=="railway")return reply("blocked");
+    if(project.portable.kind==="container" && (request.headers.get("x-launchpad-container")!=="reviewed" ||
+       project.profile?.databases.includes("SQLite") && request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
+  }
+  if(real && project.python){
+    if(mode==="netlify")return reply("blocked");
+    if(project.python.sqlite && (mode!=="railway" || request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
+    if((project.python.settings.length || project.profile?.settings) && (request.headers.get("x-launchpad-private")!=="confirmed" || (mode==="vercel"&&!target)))return reply("settings");
+  }
   if (mode === "railway") {
     const repo = request.headers.get("x-launchpad-github");
     if (!repo || !commit || target !== env.RAILWAY_SERVICE_ID + "." + env.RAILWAY_ENVIRONMENT_ID)
@@ -134,7 +148,7 @@ export async function launch(
   try {
     if (mode === "netlify") {
       if (target !== env.NETLIFY_SITE_ID) return reply("blocked");
-      const roots = ["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
+      const roots = project.portable?.kind==="static"?[""]:["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
       if (roots.length !== 1) return reply("staticOnly");
       const assets = Object.create(null);
       for (const { file, data } of files) {
@@ -173,7 +187,7 @@ export async function launch(
         project: projectId,
         target: "production",
         files,
-        projectSettings: { nodeVersion: nodeTarget(project) },
+        ...(project.python?{}:{projectSettings: { nodeVersion: nodeTarget(project) }}),
       }),
     );
     if (!result.ok) return reply(result.status >= 500 ? "uncertain" : "rejected");

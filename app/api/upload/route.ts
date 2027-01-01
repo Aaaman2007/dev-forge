@@ -1,3 +1,5 @@
+import {follow} from "../../../lib/tracking";
+import {recordActivity} from "../../../lib/workspace";
 import {vercelProject} from "../../../lib/vercel-session";
 import {sessionBinding,withSession} from "../../../lib/vercel-session";
 import {configured} from "../../../lib/hosting";
@@ -82,6 +84,7 @@ async function handle(request: Request) {
       if (!edits.size || ids.some(id => !project.fixes?.some(fix => fix.id === id)))
         return fail(409, "changed");
       const copy = await makeCopy(input, edits, signal);
+      recordActivity(request,"copy","ZIP");
       return new Response(copy.bytes, {headers:{
         "Content-Type":"application/zip", "Content-Disposition":'attachment; filename="launchpad-copy.zip"',
         "Cache-Control":"no-store", "X-Launchpad-Remaining": String(copy.remaining),
@@ -91,8 +94,16 @@ async function handle(request: Request) {
     signal.throwIfAborted();
     if (request.headers.has("x-launchpad-launch")) {
       if (request.headers.get("x-launchpad-source")!==digest) return fail(409,"changed");
-      return await launch(request,input,project,signal,commit);
+      const result=await launch(request,input,project,signal,commit);
+      const {state,id}=await result.clone().json();
+      if(state==="building" && id){
+        try{follow(request,request.headers.get("x-launchpad-launch")!,id,repo??project.python?.framework??project.portable?.runtime??"Node.js");}
+        catch{/* Return the actual provider response even if the local journal fails. */}
+      }
+      if(state==="building"||state==="simulated")recordActivity(request,state==="building"?"submission":"simulate",project.python?.framework??project.portable?.runtime??"Node.js");
+      return result;
     }
+    recordActivity(request,"scan",repo??project.python?.framework??project.portable?.runtime??project.profile?.languages.slice(0,3).join(" / ")??"ZIP");
     const response = reply(200, `ZIP checked. We could read ${count} ${count === 1 ? "file" : "files"}.`, project);
     response.headers.set("X-Launchpad-Source", digest);
     if(directEnabled(request)){

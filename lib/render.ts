@@ -3,6 +3,7 @@ import type { ProjectResult } from "./project";
 import { repositoryId } from "./repository";
 
 export function renderConfig() {
+  if(process.env.LAUNCHPAD_ACCOUNTS==="1")return;
   const id=process.env.RENDER_SERVICE_ID;
   const key=process.env.RENDER_API_KEY;
   const owner=process.env.RENDER_OWNER_ID;

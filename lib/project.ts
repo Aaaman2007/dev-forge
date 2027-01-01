@@ -1,3 +1,6 @@
+import {portableProject,type Portable} from "./portable";
+import {pythonProject,type PythonPlan} from "./python";
+import { LanguageScan, type Profile } from "./languages";
 import { importIssues } from "./imports";
 import { prepareFixes, type Approval } from "./repairs";
 import type { Fix } from "./fix-types";
@@ -14,7 +17,11 @@ const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__ma
 export type ProjectResult = {
   staticOutput?:string;
   hasBuild?:boolean;
-  status: "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
+  profile?:Profile;
+  python?:PythonPlan;
+  portable?:Portable;
+  sensitive?:boolean;
+  status: "analysis" | "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
   title: string;
   next: string;
   root?: string;
@@ -27,6 +34,7 @@ export type ProjectResult = {
 
 // Keep at most one candidate. A second manifest makes the root ambiguous.
 export class ProjectDetector {
+  private scan=new LanguageScan();
   private sources = new SourceCollector();
   private runtime = new RuntimeDetector();
   private files = new Set<string>();
@@ -42,6 +50,8 @@ export class ProjectDetector {
     const parts = path.split("/");
     const name = parts.pop()!;
     if (parts.some(p => ignored.has(p.toLowerCase()))) return;
+    const collect=this.scan.begin(path,size);
+    if(collect)return collect;
     if(name==="package-lock.json"){
       if(++this.locks!==1 || size>2*MiB)return;
       const data=Buffer.alloc(size);
@@ -63,6 +73,17 @@ export class ProjectDetector {
   }
 
   result(approval?: Approval): ProjectResult {
+    const profile=this.scan.result(this.count,this.manifest);
+    const analysis:ProjectResult={status:"analysis",profile,title:"Project type detected",
+      next:"Check the suggested hosting requirements before publishing."};
+    if(!this.count){
+      const portable=portableProject(profile,this.files,this.scan.inspected,approval);
+      const staticSources=portable&&profile.kind==="static"?this.sources.select("."):undefined;
+      if(portable && (profile.kind!=="static" || ![...this.files].some(p=>/(^|\/)(app|index|server)\.[cm]?js$/.test(p)&&/\.listen\s*\(/.test(staticSources?.files.get(p)?.toString()??""))))return portable;
+      if(profile.kind==="python")return pythonProject(profile,this.files,this.scan.inspected,approval)??analysis;
+    }
+    if(this.count===1 && profile.mixed)return analysis;
+    if (!this.count && (profile.manifests.length || profile.kind==="python"))return analysis;
     if (!this.count) {
       const entries=Array.from(this.files).filter(p=>/(^|\/)(app|server|index)\.[cm]?js$/.test(p));
       if (entries.length===1) {
@@ -77,7 +98,7 @@ export class ProjectDetector {
           const fields={private:true,scripts:{start:"node "+name}};
           const after=JSON.stringify(fields,null,2)+"\n";
           if (approval?.selected.has("manifest")) approval.edits.set(prefix+"package.json",Buffer.from(after));
-          return {status:"found",title:"Missing package.json",next:"Review the proposed manifest.",
+          return {status:"found",profile:{...profile,kind:"node"},title:"Missing package.json",next:"Review the proposed manifest.",
             root:sensitiveLabel(root)?undefined:root,runtime:this.runtime.result(root,{}),
             environment:environmentReport(sources),databases:databaseFindings(sources,{}),
             issues:[{code:"manifestMissing",priority:"fix"},...importIssues({},files,sources,prefix)],
@@ -85,12 +106,13 @@ export class ProjectDetector {
         }
       }
     }
+    if(!this.count && (profile.languages.length || profile.docker || profile.kind==="static"))return analysis;
     if (!this.count) return {
-      status: "missing", title: "We couldn’t find package.json",
-      next: "Find the folder containing package.json on your laptop and zip that folder.",
+      status: "missing", title: "We couldn’t identify the project type",
+      next: "Include the app source and build settings in the ZIP.",
     };
     if (this.count > 1) return {
-      status: "multiple", title: "We found several possible app folders",
+      status: "multiple", profile:{...profile,kind:"mixed",mixed:true}, title: "We found several possible app folders",
       next: "Zip just the app you want to put online, including its own package.json.",
     };
     if (!this.manifest) return {
@@ -108,7 +130,7 @@ export class ProjectDetector {
       next: "Restore the original package.json from your working app and make a fresh ZIP.",
     };
     if (Object.hasOwn(data, "workspaces")) return {
-      status: "multiple", title: "This folder may contain several apps",
+      status: "multiple", profile:{...profile,kind:"mixed",mixed:true}, title: "This folder may contain several apps",
       next: "Choose one app folder with its own package.json and zip it separately.",
     };
     const fields = data as Record<string, unknown>;
@@ -129,14 +151,14 @@ export class ProjectDetector {
     const prefix = this.root === "." ? "" : this.root + "/";
     const files = new Set(Array.from(this.files).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
     const staticDirs=["dist","build","out"].filter(path=>files.has(path+"/index.html"));
-    const issues = detectIssues(fields, files, sources, runtime, environment);
+    const issues = detectIssues(fields, files, sources, runtime, environment, this.root);
     const undeclared=new Set<string>();
     issues.push(...importIssues(fields,files,sources,prefix,undeclared));
     const lock=this.locks===1 && this.lock?.path===prefix+"package-lock.json"?this.lock.data:undefined;
     const fixes = prepareFixes({lock,undeclared,prefix, fields, files, issues, sources, manifest: this.manifest,
       pin: this.runtime.pin(prefix)}, approval);
     return {
-      status: "found", title: "We found a likely Node.js project",
+      status: "found", profile, title: "We found a likely Node.js project",
       ...(staticDirs.length===1?{staticOutput:staticDirs[0]}:{}),
       root: sensitiveLabel(this.root) ? undefined : this.root,
       databases: databaseFindings(sources, fields),
@@ -147,6 +169,7 @@ export class ProjectDetector {
   }
 
   clear() {
+    this.scan.clear();
     this.files.clear();
     this.sources.clear();
     this.runtime.clear();

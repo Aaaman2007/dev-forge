@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Settings from "./Settings";
+import SimulationReport from "./SimulationReport";
 import Preflight from "./Preflight";
 import { samplePage } from "../lib/demo";
 import { archiveRequest } from "../lib/repository";
@@ -25,11 +27,6 @@ const labels = {
   simulate: ["Run simulation", "अभ्यास शुरू करें", "Simulation chalao"],
   test: ["Simulate a port error", "पोर्ट की त्रुटि का अभ्यास करें", "Port error simulate karo"],
   building: ["Waiting for the hosting service…", "होस्टिंग सेवा का इंतज़ार है…", "Hosting service ka wait hai…"],
-  practice: [
-    "Simulating the build and startup…",
-    "बिल्ड और शुरुआत का अभ्यास…",
-    "Build aur startup simulate ho raha hai…",
-  ],
   simulated: [
     "Simulation complete. No code ran, nothing was published and no live link was created.",
     "अभ्यास पूरा हुआ। कोड नहीं चला, ऐप प्रकाशित नहीं हुआ और लिंक नहीं बना।",
@@ -124,7 +121,6 @@ type State =
   | "preview"
   | "prepare"
   | "building"
-  | "practice"
   | "simulated"
   | "sample"
   | "verified"
@@ -170,11 +166,21 @@ export default function Launch({
   const [start, begin] = useState(0);
   const [info, report] = useState<Info>({});
   const [destination, setDestination] = useState("");
-  const available = direct || !!targets.railway || !!targets.netlify;
+  const py=project.python;
+  const container=project.portable?.kind==="container";
+  const site=project.portable?.kind==="static";
+  const sqlite=!!py?.sqlite || container && !!project.profile?.databases.includes("SQLite");
+  const [reviewed,reviewContainer]=useState(false);
+  const privateCheck=!!py && !!(py.settings.length || project.profile?.settings);
+  const [storage,confirmStorage]=useState(false);
+  const [settings,confirmSettings]=useState(false);
+  const approvedSetup=(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
+  if(project.portable || sqlite || privateCheck && !targets.vercel)direct=false;
+  const available = site?!!targets.netlify:container?!!targets.railway:direct || !!targets.railway || !!targets.netlify;
   const needsBackend = project.databases?.some((d) => d.value) || !!project.environment?.items.length;
   const server = needsBackend || !project.hasBuild;
   const canRender = render?.commit && render.commit !== "unknown" && render.create !== "unsupported";
-  const recommended =
+  const recommended = site?"Netlify":container || sqlite || (py && targets.railway && !direct)?"Railway":
     targets.netlify && project.staticOutput && !needsBackend
       ? "Netlify"
       : server && canRender
@@ -206,12 +212,9 @@ export default function Launch({
   const button =
     "mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-600";
   const issues = (project.fixes ?? []).map((f) => f.id);
-  const running = ["prepare", "building", "practice"].includes(state);
+  const [count,setCount]=useState(0);
+  const running = ["prepare", "building"].includes(state);
   useEffect(() => {
-    if (state === "practice") {
-      const timer = setTimeout(() => setState(failure ? "sample" : "simulated"), 1300);
-      return () => clearTimeout(timer);
-    }
     if (state !== "building") return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -251,11 +254,12 @@ export default function Launch({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [state, failure, host, job]);
+  }, [state, host, job]);
 
   async function submit() {
-    if (active.current || (real && (demo || !approved || !available))) return;
+    if (active.current || (real && (demo || !approved || !available || !approvedSetup))) return;
     active.current = true;
+    setCount(0);
     setJob("");
     setDestination("");
     report({});
@@ -272,12 +276,18 @@ export default function Launch({
       if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
       if (real) {
+        if(container && reviewed)headers["x-launchpad-container"]="reviewed";
+        if(sqlite && storage)headers["x-launchpad-storage"]="persistent-confirmed";
+        if(privateCheck && settings)headers["x-launchpad-private"]="confirmed";
         headers["x-launchpad-confirm"] = "publish-reviewed-files";
         headers["x-launchpad-dashboard"] = "1";
       }
       const r = await fetch("/api/upload", archiveRequest(file, headers));
       const data = await r.json();
-      if (!real && data.state === "simulated") setState("practice");
+      if (!real && r.ok && data.state === "simulated" && /^[1-9]\d{0,3}$/.test(data.count) && Number(data.count)<=1000) {
+        setCount(Number(data.count));
+        setState(failure?"sample":"simulated");
+      }
       else if (real && data.state === "building" && data.id) {
         setJob(data.id);
         setDestination(data.name ?? "");
@@ -295,7 +305,7 @@ export default function Launch({
   }
   return (
     <>
-      <section className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
+      <section id="hosting-preview" tabIndex={-1} className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 text-sm leading-relaxed shadow-sm">
         <strong className={real ? "text-amber-800" : "text-blue-700"}>{t(real ? "live" : "simulation")}</strong>
         <p className="mt-2">
           {["Recommended", "सुझाव", "Suggestion"][lang]} · <strong>{recommended}</strong> —{" "}
@@ -309,14 +319,20 @@ export default function Launch({
                   "Server ke liye GitHub service",
                 ][lang]}
         </p>
+        {state === "deploy" && <p className="mt-2 text-slate-600">{["Local execution is disabled. Simulation checks files only. Real hosting may run your code and incur charges.","स्थानीय कोड नहीं चलता। अभ्यास सिर्फ़ फ़ाइलें जाँचता है। होस्ट पर कोड चलने से शुल्क लग सकता है।","Local execution off hai. Simulation sirf files check karta hai. Real hosting par code run aur charges ho sakte hain."][lang]}</p>}
         {state === "deploy" ? (
-          <button className={button} onClick={() => setState("preview")}>
+          <button id="open-preview" className={button} onClick={() => setState("preview")}>
             {t("deploy")}
           </button>
         ) : (
           <>
             <h2 className="mt-2 text-xl font-bold">{t("preview")}</h2>
             <dl className="my-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 rounded-xl bg-slate-50 p-3 [overflow-wrap:anywhere]">
+              {project.portable?<><dt>{site?"Web":"Docker"}</dt><dd>{project.portable.runtime}</dd>
+                <dt>{["Source","स्रोत","Source"][lang]}</dt><dd>{site?"index.html":"Dockerfile"}</dd></>:py?<><dt>Python</dt><dd>{py.framework}</dd>
+                <dt>{messages.start[lang]}</dt><dd className="min-w-0">{host==="railway"?py.start:py.entry}</dd>
+                <dt>{messages.db[lang]}</dt><dd>{project.profile?.databases.join(", ")||messages.Unknown[lang]}</dd>
+                <dt>{messages.env[lang]}</dt><dd className="min-w-0">{py.settings.join(", ")||messages.Unknown[lang]}</dd></>:<>
               <dt>Node.js</dt>
               <dd>{nodeTarget(project) ?? project.runtime?.node.value ?? t("auto")}</dd>
               <dt>{t("build")}</dt>
@@ -336,12 +352,13 @@ export default function Launch({
               </dd>
               <dt>{messages.env[lang]}</dt>
               <dd>{project.environment?.items.map((i) => i.name).join(", ") || messages.Unknown[lang]}</dd>
+              </>}
             </dl>
             {host === "vercel" && <p>{t("detect")}</p>}
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
               <>
-                {!demo && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
+                {!demo && !py && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
                 {available && (
                   <label className="mt-3 block">
                     {["Hosting provider", "होस्टिंग सेवा", "Hosting provider"][lang]}
@@ -356,7 +373,7 @@ export default function Launch({
                     >
                       {direct && <option value="vercel">Vercel</option>}
                       {targets.netlify && <option value="netlify">Netlify · dist / build / out</option>}
-                      {targets.railway && <option value="railway">Railway · GitHub</option>}
+                      {!site && targets.railway && <option value="railway">Railway · GitHub</option>}
                     </select>
                   </label>
                 )}
@@ -366,13 +383,19 @@ export default function Launch({
                       type="checkbox"
                       checked={real}
                       onChange={(e) => {
-                        setReal(e.target.checked);
+                        reviewContainer(false);confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
                         setApproved(false);
                       }}
                     />
                     {t("direct")}
                   </label>
                 ) : (
+                  project.portable?<p className="mt-2">{(site?
+                    ["Connect an existing Netlify site and recheck this project.","Netlify साइट जोड़कर फिर जाँचें।","Netlify site jod kar recheck karo."]:
+                    ["A container ZIP supports download and simulation. To publish, check a GitHub project with a root Dockerfile and matching Railway service.","ZIP पर अभ्यास करें। प्रकाशन के लिए Dockerfile वाला GitHub प्रोजेक्ट और Railway सेवा चाहिए।","ZIP par simulation karo. Real deploy ke liye GitHub Dockerfile aur matching Railway service chahiye."])[lang]}</p>:
+                  py ? <p className="text-slate-600 mt-3">{py.sqlite?
+                    ["Real publishing needs the original GitHub project and a matching Railway service with permanent storage. ZIP copies can only be simulated here.","असली प्रकाशन के लिए मूल GitHub प्रोजेक्ट और स्थायी स्टोरेज वाली Railway सेवा चाहिए। ZIP पर केवल अभ्यास होगा।","Real deploy ke liye original GitHub project aur permanent storage wali matching Railway service chahiye. ZIP par sirf simulation."][lang]:
+                    ["Connect a compatible Vercel project or a matching Railway GitHub service, then recheck your app.","Vercel प्रोजेक्ट या मिलती Railway GitHub सेवा जोड़कर दोबारा जाँचें।","Vercel project ya matching Railway GitHub service connect karke recheck karo."][lang]}</p> :
                   <a
                     className="mt-2 block text-blue-700 underline"
                     href="https://github.com/Aaaman2007/dev-forge/blob/phase-21-deployment-preflight/README.md#direct-hosting"
@@ -400,6 +423,11 @@ export default function Launch({
                     {host === "netlify" && " · " + project.staticOutput + "/ · HTML + assets"}
                   </p>
                 )}
+                {real && host==="railway" && typeof file==="string" && <Settings project={project} target={targets.railway} account={targets.railwayAccount} repo={file} lang={lang}/>}
+                {real && host==="vercel" && targets.vercel && <Settings project={project} target={targets.vercel} account={targets.account} lang={lang}/>}
+                {real && container && <label className="my-3 block"><input type="checkbox" checked={reviewed} onChange={e=>reviewContainer(e.target.checked)}/> {["I reviewed the Dockerfile, build context and private settings.","मैंने Dockerfile, फ़ाइलें और सेटिंग्स जाँच लीं।","Dockerfile, files aur settings check kar li."][lang]}</label>}
+                {real && sqlite && <label className="my-3 block"><input type="checkbox" checked={storage} onChange={e=>confirmStorage(e.target.checked)}/> {["I verified the SQLite file is on permanent storage.","मैंने जाँचा कि SQLite फ़ाइल स्थायी स्टोरेज पर है।","Maine SQLite file permanent storage par verify ki hai."][lang]}</label>}
+                {real && privateCheck && <label className="my-3 block"><input type="checkbox" checked={settings} onChange={e=>confirmSettings(e.target.checked)}/> {["I checked private settings on this host.","मैंने होस्ट पर निजी सेटिंग्स जाँची हैं।","Host par private settings check ki hain."][lang]}</label>}
                 {real ? (
                   <label className="mt-3 flex items-start gap-2 text-amber-900">
                     <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
@@ -411,7 +439,8 @@ export default function Launch({
                     {t("test")}
                   </label>
                 )}
-                <button className={button} disabled={real && !approved} onClick={submit}>
+                {!real && <p className="mt-2 text-slate-600">{["Checks and packages files only. No installation, build or publishing.","सिर्फ़ फ़ाइलें जाँची और पैक की जाएँगी। इंस्टॉल, बिल्ड या प्रकाशन नहीं होगा।","Sirf files check aur pack hongi. Install, build ya publish nahi hoga."][lang]}</p>}
+                <button className={button} disabled={real && (!approved||!approvedSetup)} onClick={submit}>
                   {t(real ? "publish" : "simulate")}
                 </button>
               </>
@@ -420,7 +449,9 @@ export default function Launch({
                 {running && <progress className="mb-2 w-full" aria-label={t(state)} />}
                 <strong>{t(state)}</strong>
                 {state === "failed" && <p>{remedies[cause][lang].replaceAll("Render", names[host])}</p>}
-                {(job || !real || running) && (
+                {!real && (state==="simulated"||state==="sample") && <SimulationReport lang={lang} count={count} fixed={fixed}
+                  sqlite={sqlite} github={typeof file==="string"} available={available} sample={state==="sample"}/>}
+                {real && (job || running) && (
                   <Timeline
                     key={start}
                     host={host}
@@ -430,14 +461,13 @@ export default function Launch({
                     cause={cause}
                     fixed={fixed}
                     info={info}
-                    simulation={!real}
                     id={job}
                     name={
                       destination ||
                       (typeof file === "string"
                         ? file
                         : project.root === "."
-                          ? "Node.js"
+                          ? (project.portable?.runtime??py?.framework??"Node.js")
                           : (project.root ?? "Node.js"))
                     }
                     lang={lang}
@@ -485,7 +515,7 @@ export default function Launch({
                   setState(state === "preview" ? "deploy" : "preview");
                 }}
               >
-                {t("back")}
+                {state==="simulated"||state==="sample"?["Back to preview","पिछले पेज पर लौटें","Preview par wapas"][lang]:t("back")}
               </button>
             )}
           </>

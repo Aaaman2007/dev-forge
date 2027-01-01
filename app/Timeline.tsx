@@ -19,8 +19,10 @@ const stages = [
   ["Deployment successful", "सफल प्रकाशन", "Deployment successful"],
 ];
 const key = "launchpad-history-v1";
+const privateMode=()=>typeof document!=="undefined"&&document.documentElement.dataset.accounts==="on";
 type Version = { host: Host; id: string; name: string; start: number; state: string; rollback?: boolean };
 function versions(): Version[] {
+  if(privateMode())return [];
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(data)
@@ -89,6 +91,7 @@ export function History({ lang }: { lang: Language }) {
   }, []);
   const [notice, show] = useState("");
   const [busy, wait] = useState(false);
+  if(privateMode())return null;
   return (
     <details
       className="mt-4 text-sm"
@@ -179,7 +182,6 @@ type Props = Version & {
   lang: Language;
   info: Info;
   fixed?: boolean;
-  simulation?: boolean;
   retry: () => void;
   ai?: boolean;
   cause?: Cause;
@@ -193,7 +195,6 @@ export default function Timeline({
   lang,
   info,
   fixed,
-  simulation,
   retry,
   ai,
   cause,
@@ -202,11 +203,9 @@ export default function Timeline({
     [notice, show] = useState(""),
     [answer, say] = useState("");
   const [busy, wait] = useState(false);
-  const live = state === "verified",
-    sample = state === "sample",
-    complete = live || state === "simulated";
-  const running = ["building", "prepare", "practice"].includes(state);
-  const failed = state === "failed" || sample || state === "unverified";
+  const live = state === "verified";
+  const running = ["building", "prepare"].includes(state);
+  const failed = state === "failed" || state === "unverified";
   useEffect(() => {
     const tick = () => time(Math.max(0, Math.floor((Date.now() - start) / 1000)));
     tick();
@@ -216,7 +215,7 @@ export default function Timeline({
     }
   }, [start, running]);
   useEffect(() => {
-    if (!id || simulation || !start) return;
+    if (!id || !start || privateMode()) return;
     try {
       const others = versions().filter((v) => v.id !== id || v.host !== host);
       localStorage.setItem(
@@ -225,7 +224,7 @@ export default function Timeline({
       );
       window.dispatchEvent(new Event("launchpad-history"));
     } catch {}
-  }, [host, name, id, start, state, info.rollback, simulation]);
+  }, [host, name, id, start, state, info.rollback]);
   const logs = info.logs ?? [];
   const phase = info.phase ?? "";
   const active =
@@ -235,11 +234,7 @@ export default function Timeline({
         ? 6
         : state === "prepare"
           ? 1
-          : state === "practice"
-            ? 5
-            : sample
-              ? 6
-              : state === "unverified"
+          : state === "unverified"
                 ? info.checks?.[0]?7:8
                 : phase === "BUILDING"
                   ? logs.includes("install") && !logs.includes("build")
@@ -255,48 +250,41 @@ export default function Timeline({
   if (logs.includes("built")) done.add(5);
   if (live || state === "unverified") done.add(6);
   if(info.checks?.[0]) done.add(8);
-  if (live) for (let i = 7; i < 10; i++) done.add(i);
-  if (state === "simulated") done.add(5);
+  if(live){
+    done.add(8);done.add(9);
+    if(info.checks && info.checks.length>1 && info.checks.every(Boolean))done.add(7);
+  }
   const labels = [
     ["Done", "पूरा", "Done"],
     ["Pending", "बाकी", "Pending"],
     ["Active", "जारी", "Active"],
     ["Failed", "विफल", "Failed"],
     ["Unreported", "जानकारी नहीं", "Unknown"],
-    ["Skipped", "छोड़ा", "Skip"],
+    ["Not required", "ज़रूरी नहीं", "Zaroori nahi"],
+    ["No repairs applied", "कोई सुधार नहीं किया", "Fix apply nahi hua"],
   ];
   return (
     <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap justify-between gap-2 font-semibold">
         <span>
-          {simulation ? "Simulation" : host} · {name}
+          {host} · {name}
         </span>
         <span>{elapsed}s</span>
       </div>
       {info.checks && <div className="my-2 rounded bg-slate-50 p-2">{info.checks.length===0?["Unable to check the URL or settings","लिंक या सेटिंग जाँचें","Link ya settings check karo"][lang]:
         info.checks.map((ok,i)=><div key={i}>{i?["Page check","पेज जाँच","Page check"][lang]+" "+i:["Homepage","मुख्य पृष्ठ","Homepage"][lang]} · {labels[ok?0:3][lang]}</div>)}</div>}
-      {simulation && (
-        <p className="font-semibold text-blue-700">
-          {
-            ["Practice only · no live checks", "केवल अभ्यास · लाइव जाँच नहीं", "Sirf practice · live checks nahi"][
-              lang
-            ]
-          }
-        </p>
-      )}
       {state === "failed" && active === -1 && (
         <p className="font-semibold text-red-700">
           {["Stopped · exact stage unreported", "रुका · चरण अज्ञात", "Ruka · stage unknown"][lang]}
         </p>
       )}
+      {live && <p className="my-2 text-slate-600">{["Only the homepage and listed checks were verified. Test login and data changes separately.","सिर्फ़ मुख्य पेज और सूची की जाँच हुई। लॉगिन और डेटा अलग जाँचें।","Sirf homepage aur listed checks verify hue. Login aur data changes alag test karo."][lang]}</p>}
       {id && <p className="text-xs text-slate-500">{id}</p>}
       {phase && <p className="font-mono text-xs">{phase}</p>}
       <ol className="my-3 space-y-1">
         {stages.map((s, i) => {
           const code =
-            simulation && (i === 3 || i === 4 || i > 6 || (i === 6 && !sample))
-              ? 5
-              : (i === 2 && !fixed) || (host === "netlify" && !simulation && [3, 5].includes(i))
+            (i === 2 && !fixed) ? 6 : (host === "netlify" && [3, 5].includes(i))
                 ? 5
                 : active === i && failed
                   ? 3
@@ -304,13 +292,14 @@ export default function Timeline({
                     ? 2
                     : done.has(i)
                       ? 0
-                      : complete || i < active || (failed && i < 7) || state === "paused"
+                      : live || i < active || (failed && i < 7) || state === "paused"
                         ? 4
                         : 1;
           return (
-            <li key={i} className="flex justify-between gap-2">
+            <li key={i} className="flex flex-wrap justify-between gap-2">
+              {i===6 && <div className="flex w-full justify-between gap-2"><span>7. {["Database setup","डेटाबेस सेटअप","Database setup"][lang]}</span><span className="text-slate-500">{labels[4][lang]}</span></div>}
               <span>
-                {i + 1}. {s[lang]}
+                {i + (i>=6?2:1)}. {s[lang]}
               </span>
               <span
                 className={
@@ -319,6 +308,7 @@ export default function Timeline({
                     "text-slate-500",
                     "font-bold text-blue-700",
                     "font-bold text-red-700",
+                    "text-slate-500",
                     "text-slate-500",
                     "text-slate-500",
                   ][code]
@@ -330,7 +320,6 @@ export default function Timeline({
           );
         })}
       </ol>
-      {!simulation && (
         <div className="rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
           {["Sanitized build events", "सुरक्षित बिल्ड लॉग", "Safe build events"][lang]}
           {logs.length ? (
@@ -339,7 +328,6 @@ export default function Timeline({
             <p>{["No recognized events reported", "कोई जानकारी नहीं", "Koi event nahi mila"][lang]}</p>
           )}
         </div>
-      )}
       {id && (state === "building" || state === "paused") && (
         <button
           disabled={busy}
@@ -356,7 +344,6 @@ export default function Timeline({
       {notice && <p role="status">{notice}</p>}
       {failed && (
         <div className="mt-3 space-y-2">
-          {!simulation && (
             <p>
               {
                 [
@@ -366,8 +353,7 @@ export default function Timeline({
                 ][lang]
               }
             </p>
-          )}
-          {ai && !simulation && (
+          {ai && (
             <button
               className={link}
               disabled={busy}

@@ -1,0 +1,112 @@
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {chromium} from "playwright-core";
+import {zipSync,strToU8,unzipSync} from "fflate";
+import assert from "node:assert/strict";
+
+async function fixture(accounts,test){
+  const dir=await mkdtemp(join(tmpdir(),"launchpad-browser-"));
+  const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","0"],{
+    env:{...process.env,LAUNCHPAD_ACCOUNTS:String(Number(accounts)),LAUNCHPAD_DATA_DIR:dir},stdio:["ignore","pipe","inherit"]
+  });
+  const exit=once(server,"exit");
+  try{
+    const url=await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error("Next startup timed out")),15000);
+      exit.then(()=>{clearTimeout(timeout);reject(Error("Next exited"));});
+      server.stdout.on("data",chunk=>{
+        const match=chunk.toString().match(/http:\/\/127\.0\.0\.1:[1-9]\d*/);
+        if(match){clearTimeout(timeout);resolve(match[0]);}
+      });
+    });
+    await test(url);
+  }finally{
+    server.kill();await exit;
+    await rm(dir,{recursive:true,force:true});
+  }
+}
+await fixture(false,async url=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--disable-gpu"]});
+const page=await browser.newPage({viewport:{width:375,height:812}});
+try {
+ page.setDefaultTimeout(9000);
+ const errors=[]; page.on('pageerror',e=>errors.push(e.name));
+ const btn=name=>page.getByRole("button",{name,exact:true}).click();
+ await page.goto(url,{waitUntil:'networkidle'});
+ await btn("GitHub");
+ await page.locator("input[inputmode=url]").fill('https://github.com/Aaaman2007/todo-app');
+ const wait=page.waitForResponse(r=>r.url().endsWith('/api/upload'),{timeout:35000});
+ await btn("Check GitHub project");
+ const reply=await (await wait).json();
+
+ assert.equal(reply.project?.python?.framework,"Flask");
+ await page.getByText("Python · Flask",{exact:true}).waitFor();
+ for(const lang of ["हिन्दी","Hinglish","English"]){
+   await btn(lang);
+   const s=await page.locator("body").innerText();
+   assert(s.includes("SQLite") && !s.includes("package.json") && !s.includes("Node.js"));
+   assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
+ }
+ const simulate=async()=>{
+   await btn("Deploy My App");
+   await btn("Run simulation");
+   await page.getByText(/Simulation complete. No code ran/).first().waitFor();
+   assert.equal(await page.getByText('Open Website').count(),0);
+   const report=await page.locator('body').innerText();
+   assert(!report.includes("Skipped") && !report.includes("Building application") && report.includes("Files packaged"));
+ };
+ await simulate();
+ await btn('Check another project');
+ const buffer=Buffer.from(zipSync({"app.py":strToU8("from flask import Flask\napp = Flask(__name__)")}));
+ await page.locator("input[type=file]").setInputFiles({name:"broken.zip",mimeType:"application/zip",buffer});
+ await btn("Upload and check ZIP");
+ await page.getByRole("button",{name:/Fix Errors/}).click();
+ await page.getByRole("button",{name:/Fix all supported/}).click();
+ await page.getByRole("button",{name:/Approve & Recheck/}).click();
+ const link=page.getByRole("link",{name:"Download corrected ZIP"});
+ await link.waitFor();
+ const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
+ const bytes=await (await import('node:fs/promises')).readFile(await download.path());
+ await download.delete();
+ assert.deepEqual(Object.keys(unzipSync(Uint8Array.from(bytes))).sort(),["Procfile","app.py","requirements.txt"]);
+ await simulate();
+ await btn("Undo all edits");await page.getByRole("button",{name:/Fix Errors/}).waitFor();
+ console.log("Passed GitHub, repair, download and simulation");
+ assert.deepEqual(errors,[]);
+} finally {await browser.close()}
+});
+await fixture(true,async url=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--disable-gpu"]});
+const page=await browser.newPage({viewport:{width:390,height:840}});
+try{
+page.setDefaultTimeout(7000);
+const errors=[]; page.on('pageerror',e=>errors.push(e.name));
+const btn=name=>page.getByRole('button',{name,exact:true}).click();
+await page.goto(url,{waitUntil:'networkidle'});
+const login=async(name,action)=>{
+await page.locator('[name=name]').fill(name);
+await page.locator('[name=password]').fill("example-local-only-fixture");
+await btn(action);
+await page.getByText(name+" · Activity").waitFor();
+}
+await login("alpha","Create account");
+await btn('Dark mode');
+const buffer=Buffer.from(zipSync({"index.html":strToU8('<h1>sample</h1>'),"README.md":strToU8("no")}));
+await page.locator("input[type=file]").setInputFiles({name:"site.zip",mimeType:"application/zip",buffer});
+await btn("Upload and check ZIP");
+await btn("Project chat");
+await page.getByText(/Review hosting options/).click();
+await btn("Run simulation");
+await page.getByText("Files packaged for this check · 1").waitFor();
+await btn('alpha · Activity');await page.getByText('simulate',{exact:true}).waitFor();
+await page.keyboard.press('Escape');await btn('Sign out');
+await login("beta","Create account");
+await btn('beta · Activity');await page.getByText("register",{exact:true}).waitFor();
+assert.equal(await page.getByText("simulate",{exact:true}).count(),0);
+console.log("workspace and static simulation passed");
+assert.deepEqual(errors,[]);
+} finally {await browser.close()}
+});
