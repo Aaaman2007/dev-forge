@@ -1,4 +1,10 @@
-# Launchpad · Upload, repair and deploy (Phase 26)
+# Launchpad · Upload, repair and deploy
+
+**Private local preview** · [Feature status, supported projects, account setup, tests and release gates](TASKS.md)
+
+Start with Node 24 and run `npm ci` then `npm run dev -- --webpack --hostname 127.0.0.1`. Open [Launchpad](http://127.0.0.1:3000). Use **Try a local demo** for a credential-free test. Leave real hosting off. Keep this server private.
+
+Simulation reports actual archive checks and file counts. Provider actions have separate approvals. Review and download a corrected copy or use **Undo all edits** to return to the original. Use **Project chat** to get help and open the hosting preview. Optional local accounts save activity, without storing uploaded source.
 
 ## Python repair and deployment
 
@@ -15,7 +21,7 @@ def home():
     return "Hello"
 ```
 
-The scanner looks for one top-level app in app.py, main.py, index.py or server.py, including simple Flask factory assignments. It checks common imports against a simple requirements.txt and proposes missing libraries without guessing versions. Review versions and dependencies before publishing. A separate requirements-dev.txt is ignored for production installs. A missing Procfile or recognized development command can be replaced with a Gunicorn or Uvicorn command on the hosting port. Other start commands may require manual review. Complex dependency files, ambiguous projects, Docker, Django and Streamlit do not receive automated publishing here.
+The scanner looks for one top-level app in app.py, main.py, index.py or server.py, including simple Flask factory assignments. It checks common imports against a simple requirements.txt and proposes missing libraries without guessing versions. Review versions and dependencies before publishing. A separate requirements-dev.txt is ignored for production installs. A missing Procfile or recognized development command can be replaced with a Gunicorn or Uvicorn command on the hosting port. Other start commands may require manual review. Complex or ambiguous projects may receive guidance only. See TASKS.md for supported Docker, Django and Streamlit layouts.
 
 **Real hosting is optional and requires separate explicit approval.** For eligible projects without detected SQLite, the Vercel integration can send the reviewed files, including an approved copy. If private settings are detected, configure an existing project and verify settings privately first. Vercel uses its own entry detection. For Railway, use the original public GitHub project with an existing matching service and environment. Railway publishes the checked commit, never a local ZIP. Real releases use the existing status polling and public URL checks. Hosting may incur charges.
 
@@ -27,7 +33,7 @@ Run locally using the instructions below. Choose **GitHub** and paste the public
 
 - **Identification** uses the Linguist language catalog. Tests exercise at least one filename, extension or interpreter clue per programming language with matching data (586 entries in the locked version). Shared extensions can produce several candidates marked with a question mark. There is no guarantee of unique recognition. Console transcripts without identifying clues are excluded.
 - **Analysis** includes common framework names, build files, database and private setting hints, and hosting requirements in English, Hindi and Hinglish. Python checks cover Flask, Django, FastAPI and Streamlit imports and common dependency files. Other examples include Spring Boot, Rails, Laravel, ASP.NET Core, Go, Rust, Flutter, static websites and Docker. Multiple stacks may need separate app folders.
-- **Support limits** are shown on the results page. Supported Node.js and selected Flask and FastAPI projects proceed to the existing repair and deployment flow. Other stacks get guidance and local project chat. The scanner cannot confirm that a dependency is installed, a service is reachable or a site will run.
+- **Support limits** are shown on the results page. Supported Node.js and selected Flask and FastAPI projects proceed to the existing repair and deployment flow. Selected static and container projects can also proceed. See TASKS.md for template and provider restrictions. The scanner cannot confirm that a dependency is installed, a service is reachable or a site will run.
 - **Privacy** — The additional scanner examines selected files in memory, up to 128 KiB per source or manifest and 2 MiB total, plus existing Node checks. It reports fixed labels, never runs uploaded code and clears its buffers after inspection. Avoid uploading secrets. An unrecognized project gets general guidance.
 
 Run `npm test` for the language matrix and archive, chat, and deployment regression tests.
@@ -75,8 +81,8 @@ Use Node.js 24. From the project folder run
 
 1. Upload **demo-issues.zip**. Choose **Fix Errors & Add Missing Files**. Review each proposed edit. Select all five for this sample and click **Approve & Recheck Copy**.
 2. Launchpad makes and checks a separate copy. The original is untouched. **Download corrected ZIP** saves the copy locally. No manual upload is needed to continue.
-3. Click **Deploy My App** and **Run simulation**. Launchpad checks the reviewed archive digest, validates the ZIP and prepares its files in memory. The build and start stages are simulated. Nothing runs or goes to a hosting provider. No live link is created.
-4. Choose **Back**, enable **Simulate a port error** and repeat to see a sample failure. Try **demo-reviewed.zip** to skip repairs altogether.
+3. Click **Deploy My App** and **Run simulation**. Launchpad checks the reviewed archive digest, validates the ZIP and prepares its files in memory. The report explains which operations remain untested. Nothing runs or goes to a hosting provider. No live link is created.
+4. Choose **Back to preview**, enable **Simulate a port error** and repeat to see a sample failure. Try **demo-reviewed.zip** to skip repairs altogether.
 
 The example still needs a private SESSION_SECRET to run. A blank example file documents the name only. Simulation checks packaging, not runtime success. No AI or hosting key is required. Leave optional AI off to avoid model usage.
 
@@ -89,7 +95,7 @@ This version is for one developer running Launchpad on 127.0.0.1. **Connect Host
 | Vercel (primary) | Reviewed app files from a ZIP, corrected copy or public GitHub project | See Direct hosting below |
 | Render | Original public GitHub commit, using an existing service or separately confirmed new service | See Render setup below |
 | Railway | Original public GitHub commit on the matching existing root service and environment | LAUNCHPAD_RAILWAY=1, RAILWAY_API_TOKEN (bearer account or workspace token), RAILWAY_SERVICE_ID, RAILWAY_ENVIRONMENT_ID |
-| Netlify | Files from exactly one prebuilt dist, out or build folder containing index.html, replacing the existing site | LAUNCHPAD_NETLIFY=1, NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID |
+| Netlify | Allowlisted static root assets or files from exactly one prebuilt dist, out or build folder containing index.html, replacing the existing site | LAUNCHPAD_NETLIFY=1, NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID |
 
 Put each setting on its own line as NAME=value. Use a dedicated test target with minimal access. Make sure the code is trustworthy and can safely access the target's existing settings. Disable automatic releases separately if the provider is linked to GitHub. Confirm that prebuilt assets match your reviewed source and contain no secrets. Launchpad never rebuilds uploaded files locally.
 
