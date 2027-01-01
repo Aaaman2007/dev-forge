@@ -16,7 +16,7 @@ const labels = {
   fallback:["AI unavailable · Local answer","AI उपलब्ध नहीं · स्थानीय जवाब","AI unavailable · Local jawab"],
   thinking:["Writing a reply…","जवाब लिख रहे हैं…","Jawab likh raha hoon…"],
   minimize:["Minimize chat","चैट छोटी करें","Chat minimize karo"],
-  welcome:["Ask me about getting online, or check a Node.js ZIP here.","ऑनलाइन जाने के बारे में पूछें या यहाँ Node.js की ZIP जाँचें।","Online jaane ke baare mein pucho ya yahan Node.js ZIP check karo."],
+  welcome:["Ask me about getting online, or check a project ZIP here.","ऑनलाइन जाने के बारे में पूछें या यहाँ प्रोजेक्ट की ZIP जाँचें।","Online jaane ke baare mein pucho ya yahan project ZIP check karo."],
   ready:["Project checked. Ask about your results.","प्रोजेक्ट की जाँच पूरी हुई। नतीजों के बारे में पूछें।","Project check ho gaya. Results ke baare mein pucho."],
   choose:["Choose ZIP","ZIP चुनें","ZIP chuno"],
   review:["Open fix review","बदलाव देखें","Fixes dekho"],

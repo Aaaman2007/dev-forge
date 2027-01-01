@@ -1,3 +1,4 @@
+import {guidance} from "./guidance";
 import { reviewSteps } from "./checklist";
 import type { ProjectResult } from "./project";
 import type { Language } from "./messages";
@@ -68,6 +69,15 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
   const {topic,ranked} = turn;
   const steps = project ? reviewSteps(project,lang) : [];
   const select = (en:string,hi:string,mix:string) => [en,hi,mix][lang];
+  if(project?.profile && project.status!=="found" && !["zip","github","privacy","cost"].includes(topic)){
+    const p=project.profile;
+    const {host,storage,dependency,limit}=guidance(p,lang);
+    if(topic==="db")return [p.databases.join(", ")||select("Database unknown.","डेटाबेस का पता नहीं।","Database unknown."),storage].filter(Boolean).join(" ");
+    if(topic==="env")return select("Check your setup guide. Keep passwords out of uploads.","ऐप की गाइड देखें। पासवर्ड अपलोड न करें।","Setup guide dekho. Password upload mat karo.");
+    if(topic==="live"||topic==="fix")return limit+" "+host;
+    const hints=[dependency,storage,host,limit].filter(Boolean);
+    return hints[turn.index??0]??limit;
+  }
   const explain = (i:number) => {
     const step=steps[i];
     return step ? [step.title,step.value,step.status,step.detail,step.next].filter(Boolean).join(" · ")
@@ -81,18 +91,18 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
   }
   if (topic==="live") return select("I can’t publish from chat. Use Deploy My App after fixing blockers. Simulation does not publish.","चैट से प्रकाशन नहीं होता। रुकावटें ठीक कर ऐप डिप्लॉय करें चुनें। अभ्यास में प्रकाशन नहीं होता।","Chat se deploy nahi hoga. Blockers fix karke Deploy My App chuno. Simulation publish nahi karta.");
   if (topic==="cost") return select("I don’t know the price. Check your hosting service’s pricing page before signing up.","मुझे कीमत नहीं पता। पहले होस्टिंग सेवा के पेज पर कीमत देखें।","Price pata nahi hai. Pehle hosting service ka pricing page dekho.");
-  if (topic==="zip") return select("Find the folder with package.json. Make a copy without .env, passwords, keys or node_modules. Right-click the copy, choose Compress and select ZIP. Keep it under 20 MB.",
-    "package.json वाले फ़ोल्डर की कॉपी बनाएँ। उससे .env, पासवर्ड, कुंजियाँ और node_modules हटाएँ। कॉपी पर राइट क्लिक करके Compress में ZIP चुनें। आकार 20 MB से कम रखें।",
-    "package.json wale folder ki copy banao. Copy se .env, passwords, keys aur node_modules hatao. Right-click karke Compress mein ZIP chuno. 20 MB se kam rakho.");
+  if (topic==="zip") return select("Include your app folder and setup files like package.json or requirements.txt. Make a copy without .env, passwords, keys or node_modules. Right-click the copy, choose Compress and select ZIP. Keep it under 20 MB.",
+    "package.json या requirements.txt जैसी फ़ाइलों वाले फ़ोल्डर की कॉपी बनाएँ। उससे .env, पासवर्ड, कुंजियाँ और node_modules हटाएँ। कॉपी पर राइट क्लिक करके Compress में ZIP चुनें। आकार 20 MB से कम रखें।",
+    "package.json ya requirements.txt jaise files wale folder ki copy banao. Copy se .env, passwords, keys aur node_modules hatao. Right-click karke Compress mein ZIP chuno. 20 MB se kam rakho.");
   if (topic==="github") return select("Minimize chat and choose GitHub on the upload page. Paste the main page link of a public project. For private projects, use a ZIP without secrets.",
     "चैट छोटी करें और अपलोड पेज पर GitHub चुनें। सार्वजनिक प्रोजेक्ट का मुख्य लिंक दें। निजी प्रोजेक्ट के लिए बिना पासवर्ड वाली ZIP दें।",
     "Chat minimize karke upload page par GitHub chuno. Public project ka main link paste karo. Private project ke liye secrets ke bina ZIP do.");
   if (topic==="privacy") return select("Launchpad reads the ZIP in server memory without running your code. Remove passwords, keys and .env files before uploading.",
     "Launchpad सर्वर की मेमोरी में ZIP पढ़ता है। कोड नहीं चलता। अपलोड से पहले पासवर्ड, कुंजियाँ और .env हटाएँ।",
     "Launchpad server memory mein ZIP padhta hai. Code nahi chalta. Pehle passwords, keys aur .env hatao.");
-  if (!project) return select("I need a project to check that. Choose a Node.js ZIP here, then confirm the upload. I can also explain ZIPs, GitHub or privacy.",
-    "इसके लिए प्रोजेक्ट चाहिए। यहाँ Node.js की ZIP चुनकर अपलोड करें। मैं ZIP, GitHub और गोपनीयता भी समझा सकता हूँ।",
-    "Iske liye project chahiye. Yahan Node.js ZIP chuno aur upload karo. ZIP, GitHub ya privacy ke baare mein bhi puch sakte ho.");
+  if (!project) return select("I need a project to check that. Choose a project ZIP here, then confirm the upload. I can also explain ZIPs, GitHub or privacy.",
+    "इसके लिए प्रोजेक्ट चाहिए। यहाँ प्रोजेक्ट की ZIP चुनकर अपलोड करें। मैं ZIP, GitHub और गोपनीयता भी समझा सकता हूँ।",
+    "Iske liye project chahiye. Yahan project ZIP chuno aur upload karo. ZIP, GitHub ya privacy ke baare mein bhi puch sakte ho.");
   if (topic==="fix") return project.fixes?.length
     ? select("Choose Open fix review. Select only changes you understand, approve the changes, then download the automatically rechecked copy. Your original stays unchanged.","बदलाव देखें पर क्लिक करें। समझकर बदलाव चुनें, कॉपी डाउनलोड करें और नई ZIP जाँचें। मूल प्रोजेक्ट नहीं बदलेगा।","Fixes dekho par click karo. Samajh kar changes chuno, copy download karo aur nayi ZIP check karo. Original nahi badlega.")
     : select("No automatic edits are available. Follow the checklist manually.","अपने आप बदलाव उपलब्ध नहीं हैं। सूची के चरण खुद जाँचें।","Automatic edits available nahi hain. Checklist khud dekho.");

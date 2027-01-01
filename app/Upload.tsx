@@ -3,6 +3,7 @@
 import { archiveRequest, repositoryId } from "../lib/repository";
 import type {Source} from "./Deploy";
 import LiveCheck from "./LiveCheck";
+import StackReport from "./StackReport";
 import Launch from "./Launch";
 import {blockers} from "../lib/workflow";
 import FailureHelp from "./FailureHelp";
@@ -84,6 +85,13 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       const response = await fetch("/api/upload", archiveRequest(input));
       const result: { project?: ProjectResult; code?: Problem } = await response.json();
       if (!response.ok || !result.project) setError(result.code ?? "broken");
+      else if (result.project.status==="analysis" || result.project.status==="multiple" && result.project.profile) {
+        setOriginal(undefined);
+        setDeployment(undefined);
+        setProject(result.project);
+        setLink("");
+        onReview(true);
+      }
       else if (result.project.status !== "found") setError(result.project.status);
       else {
         const source = response.headers.get("x-launchpad-source");
@@ -135,11 +143,17 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   }
   const steps = project ? reviewSteps(project,lang) : [];
   const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
-    count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
+    count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
   if (project) {
+    if(project.status!=="found" && project.profile)return <>
+      <section className="w-full max-w-2xl pt-4 text-left">
+        <button className="cursor-pointer text-sm font-semibold text-blue-700 underline" onClick={reset}>{t(github?"another":"again")}</button>
+        <h1 tabIndex={-1} ref={heading} className="my-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
+        <StackReport profile={project.profile} lang={lang}/>
+      </section>{chat}</>;
     const flagged=project.issues?.length??0;
     const blocked=blockers(project).length>0;
     const stage=expanded?2:blocked?1:3;
@@ -169,6 +183,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         </div>
         {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
+        {project.profile && <StackReport profile={project.profile} lang={lang}/>}
         <p role="status" className={`mt-3 rounded-xl p-4 ${flagged?"bg-amber-50 text-amber-950":"bg-emerald-50 text-emerald-950"}`}>
           {corrected && <strong className="mb-1 block">{f("checked")}</strong>}
           {flagged ? issueLabels.summary[lang]+" · "+flagged : issueLabels.clear[lang]}

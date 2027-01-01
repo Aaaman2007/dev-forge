@@ -1,4 +1,15 @@
-# Launchpad · Upload, repair and deploy (Phase 24)
+# Launchpad · Upload, repair and deploy (Phase 25)
+
+## Check a project in another language
+
+Run locally using the instructions below. Choose **GitHub** and paste the public repository homepage or upload a ZIP. For example, try [todo-app](https://github.com/Aaaman2007/todo-app). Its Python, Flask and SQLite clues should produce a storage warning. A Python project does not need a Node.js manifest.
+
+- **Identification** uses the Linguist language catalog. Tests exercise at least one filename, extension or interpreter clue per programming language with matching data (586 entries in the locked version). Shared extensions can produce several candidates marked with a question mark. There is no guarantee of unique recognition. Console transcripts without identifying clues are excluded.
+- **Analysis** includes common framework names, build files, database and private setting hints, and hosting requirements in English, Hindi and Hinglish. Python checks cover Flask, Django, FastAPI and Streamlit imports and common dependency files. Other examples include Spring Boot, Rails, Laravel, ASP.NET Core, Go, Rust, Flutter, static websites and Docker. Multiple stacks may need separate app folders.
+- **Support limits** are shown on the results page. Only supported Node.js projects proceed to the existing repair and deployment flow. Other stacks get guidance and local project chat. The scanner cannot confirm that a dependency is installed, a service is reachable or a site will run.
+- **Privacy** — The additional scanner examines selected files in memory, up to 128 KiB per source or manifest and 2 MiB total, plus existing Node checks. It reports fixed labels, never runs uploaded code and clears its buffers after inspection. Avoid uploading secrets. An unrecognized project gets general guidance.
+
+Run `npm test` for the language matrix and archive, chat, and deployment regression tests.
 
 ## Check an existing live link
 

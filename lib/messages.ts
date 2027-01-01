@@ -5,7 +5,7 @@ export const messages = {
   language: ["Language", "भाषा", "Language"],
   hero: ["Get your app ready", "अपने ऐप को", "Apni app ko"],
   accent: ["to go live.", "ऑनलाइन लाने की तैयारी करें", "live karne ki taiyari karo"],
-  intro: ["Check a Node.js project from your laptop or GitHub before putting it online.", "अपने लैपटॉप या GitHub का Node.js प्रोजेक्ट ऑनलाइन लाने से पहले जाँचें।", "Laptop ya GitHub ka Node.js project live karne se pehle check karo."],
+  intro: ["Check a project from your laptop or GitHub before putting it online.", "अपने लैपटॉप या GitHub का प्रोजेक्ट ऑनलाइन लाने से पहले जाँचें।", "Laptop ya GitHub ka project live karne se pehle check karo."],
   github: ["Public GitHub link", "सार्वजनिक GitHub लिंक", "Public GitHub link"],
   repoHelp: ["Copy the project’s main page link. We read the default branch without changing anything on GitHub. Up to 20 MB compressed.", "प्रोजेक्ट के मुख्य पेज का लिंक दें। हम GitHub पर बिना बदलाव किए मुख्य शाखा पढ़ते हैं। ZIP अधिकतम 20 MB हो।", "Project ke main page ka link do. GitHub par kuch badle bina default branch check hogi. ZIP 20 MB tak."],
   repoCheck: ["Check GitHub project", "GitHub प्रोजेक्ट जाँचें", "GitHub project check karo"],
