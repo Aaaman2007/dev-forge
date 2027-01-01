@@ -207,7 +207,7 @@ export async function smoke(url:string,signal:AbortSignal){
   const checks=await Promise.all(tests.map(t=>probe(url,signal,t.path,t.expected)));
   return {ok:checks.every(Boolean),checks};
 }
-async function probe(url:string,signal:AbortSignal,path:string,expected:string){
+export async function probe(url:string,signal:AbortSignal,path:string,expected:string){
   if (!/^https:\/\/[a-z0-9-]+\.(?:vercel\.app|onrender\.com|netlify\.app|up\.railway\.app)\/?$/.test(url))
     return false;
   try {

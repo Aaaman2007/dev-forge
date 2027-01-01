@@ -2,6 +2,7 @@
 
 import { archiveRequest, repositoryId } from "../lib/repository";
 import type {Source} from "./Deploy";
+import LiveCheck from "./LiveCheck";
 import Launch from "./Launch";
 import {blockers} from "../lib/workflow";
 import FailureHelp from "./FailureHelp";
@@ -33,6 +34,7 @@ function targets(response?:Response):Targets{
 }
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
+  const [live,setLive]=useState(false);
   const [demo,setDemo]=useState(false);
   const [github, setGithub] = useState(false);
   const [link, setLink] = useState("");
@@ -135,7 +137,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const chat = <ProjectChat key={session} project={project} lang={lang} done={done}
     count={steps.length} ai={!!original?.ai} file={file} uploading={busy}
     error={error && problems[error][lang]}
-    choose={next=>{setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
+    choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
     review={showReview} />;
   if (project) {
     const flagged=project.issues?.length??0;
@@ -193,13 +195,18 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     <section aria-label={t("choose")} className="mt-6 w-full max-w-lg rounded-3xl border border-blue-100 bg-white p-5 shadow-xl shadow-blue-900/5">
       <div className="mb-4 flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
         {[false,true].map(mode => <button type="button" key={String(mode)} disabled={busy}
-          aria-pressed={github === mode}
-          className={`flex-1 cursor-pointer rounded-lg p-2 ${github === mode ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}
-          onClick={() => { setGithub(mode); setError(undefined); setFile(undefined); setLink(""); }}>
+          aria-pressed={!live && github === mode}
+          className={`flex-1 cursor-pointer rounded-lg p-2 ${!live && github === mode ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}
+          onClick={() => { setLive(false); setGithub(mode); setError(undefined); setFile(undefined); setLink(""); }}>
           {mode ? "GitHub" : "ZIP"}
         </button>)}
+        <button type="button" disabled={busy} aria-pressed={live}
+          className={`flex-1 cursor-pointer rounded-lg p-2 ${live?"bg-white text-blue-700 shadow-sm":"text-slate-600"}`}
+          onClick={()=>{setLive(true);setGithub(false);setError(undefined);setFile(undefined);setLink("");}}>
+          {["Live link","लाइव लिंक","Live link"][lang]}
+        </button>
       </div>
-      {github ? <form className="text-left" onSubmit={e => { e.preventDefault(); void upload(); }}>
+      {live ? <LiveCheck lang={lang}/> : github ? <form className="text-left" onSubmit={e => { e.preventDefault(); void upload(); }}>
         <label className="block font-semibold">{t("github")}
           <input type="text" inputMode="url" autoComplete="off" spellCheck={false} disabled={busy}
             value={link} onChange={e => { setLink(e.target.value); setError(undefined); }}
@@ -227,7 +234,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {busy ? t("busy") : t("upload")}
       </button>
       </>}
-      {!github && !file && <button type="button" disabled={busy} onClick={()=>void upload(true)}
+      {!live && !github && !file && <button type="button" disabled={busy} onClick={()=>void upload(true)}
         className="mt-4 w-full cursor-pointer rounded-xl border border-blue-200 py-3 font-semibold text-blue-700 hover:bg-blue-50">
         {["Try a local demo","स्थानीय डेमो आज़माएँ","Local demo try karo"][lang]}
       </button>}
