@@ -1,3 +1,4 @@
+import {exposed} from "./privacy";
 import type { Approval } from "./repairs";
 import { problems, type Problem } from "./problems";
 import { ProjectDetector } from "./project";
@@ -29,6 +30,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
   const names = new Set<string>();
   const filePaths = new Set<string>();
   const parents = new Set<string>();
+  let sensitive=false;
   let files = 0, total = 0, actual = 0;
   try {
     if (zip.entryCount > 2000) throw new UploadError("count", 413);
@@ -70,12 +72,19 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
           (directory && entry.uncompressedSize)) throw new Error();
       const collect = directory ? undefined : project.begin(entry.fileName, entry.uncompressedSize);
       const stream = await zip.openReadStreamPromise(entry);
+      let tail="";
+      const textFile=/\.(?:[cm]?[jt]sx?|py|rs|go|php|java|cs|rb|json|html?|sh|ya?ml|ini|toml|txt|pem|key|env|sql|xml|properties)$|(?:^|\/)Dockerfile$/i.test(key);
       let size = 0, checksum = 0;
       for await (const chunk of stream) {
         signal.throwIfAborted();
         size += chunk.length;
         actual += chunk.length;
         if (size > entry.uncompressedSize || actual > 100 * MiB) throw new Error();
+        if(!sensitive && textFile){
+          const text=tail+chunk.toString("latin1");
+          sensitive=exposed(text);
+          tail=text.slice(-320);
+        }
         collect?.(chunk);
         checksum = crc32(chunk, checksum);
       }
@@ -84,7 +93,13 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
     }
     if (!files) throw new UploadError("empty");
     signal.throwIfAborted();
-    return { files, project: project.result(approval) };
+    const result=project.result(approval);
+    if(sensitive){
+      result.sensitive=true;
+      result.fixes=[];
+      result.issues=[{code:"publicSecret",priority:"fix"}];
+    }
+    return {files,project:result};
   } finally {
     project.clear();
     zip.close();

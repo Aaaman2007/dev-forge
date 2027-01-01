@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Workspace from "./Workspace";
+import { useEffect,useState } from "react";
 import Upload from "./Upload";
 import Hosting from "./Hosting";
 import { languages, messages, type Language } from "../lib/messages";
@@ -25,10 +26,14 @@ function PaperPlane() {
 
 export default function Home() {
   const [lang, setLang] = useState<Language>(0);
+  const [dark,theme]=useState(false);
+  useEffect(()=>{try{theme(localStorage.getItem("launchpad-theme")==="dark");}catch{}},[]);
+  useEffect(()=>{document.documentElement.classList.toggle("night",dark);},[dark]);
   const [review, setReview] = useState(false);
   const t = (key: keyof typeof messages) => messages[key][lang];
   return (
     <div lang={["en", "hi", "hi-Latn"][lang]} className="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 sm:px-12">
+      <Workspace lang={lang}>
       <header className="flex flex-wrap items-center justify-between gap-4 py-6">
         <span className="flex items-center gap-2 text-xl font-bold tracking-tight">
           <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8">
@@ -37,7 +42,11 @@ export default function Home() {
           </svg>
           Launchpad
         </span>
-        <Hosting lang={lang}/>
+        <div className="flex items-center gap-2">
+          <Hosting lang={lang}/>
+          <button type="button" className="size-10 rounded-full border border-blue-100 bg-white text-xl" aria-pressed={dark} aria-label={["Dark mode","डार्क मोड","Dark mode"][lang]}
+            onClick={()=>{theme(!dark);try{localStorage.setItem("launchpad-theme",dark?"light":"dark");}catch{}}}>{dark?"☀":"☾"}</button>
+        </div>
         <div role="group" aria-label={t("language")} className="flex rounded-full border border-blue-100 bg-white p-1 text-sm shadow-sm">
           {languages.map((label, i) => (
             <button key={label} lang={["en","hi","hi-Latn"][i]} aria-pressed={lang === i}
@@ -56,6 +65,7 @@ export default function Home() {
         </>}
         <Upload lang={lang} onReview={setReview} />
       </main>
+      </Workspace>
     </div>
   );
 }

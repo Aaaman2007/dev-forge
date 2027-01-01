@@ -68,7 +68,7 @@ export class LanguageScan {
   private partial=false;
   private settings=false;
   private nodePackages=0;
-  readonly pythonFiles=new Map<string,Buffer>();
+  readonly inspected=new Map<string,Buffer>();
   private remaining=2*1024*1024;
   private buffers:{data:Buffer;python:boolean;manifest:boolean;pyManifest:boolean;script:boolean}[]=[];
 
@@ -104,13 +104,13 @@ export class LanguageScan {
     const script=!name.includes(".");
     const source=/\.(pyw?|php|rb|go|java|kt|cs|rs|swift|exs?|dart|fs|scala|pl|jl|r)$/i.test(name);
     if(!manifest && !source && !script)return;
-    const pythonFile=/\.py$|(?:^|\/)(?:Procfile|requirements\.txt)$/.test(path);
-    const length=Math.min(size,script&&!manifest&&!pythonFile?160:128*1024,this.remaining);
-    if(length<size && (manifest||source||pythonFile))this.partial=true;
+    const inspect=/\.py$|(?:^|\/)(?:Dockerfile|Procfile|main\.go|main\.rs|requirements\.txt)$/.test(path);
+    const length=Math.min(size,script&&!manifest&&!inspect?160:128*1024,this.remaining);
+    if(length<size && (manifest||source||inspect))this.partial=true;
     if(!length && size)return;
     this.remaining-=length;
     const data=Buffer.alloc(length);
-    if(pythonFile)this.pythonFiles.set(path,data);
+    if(inspect)this.inspected.set(path,data);
     this.buffers.push({data,python:/\.pyw?$/i.test(name),manifest:!!manifest,pyManifest:manifest?.[1]==="Python",script});
     let offset=0;
     return (chunk:Buffer)=>{if(offset<length)offset+=chunk.copy(data,offset);};
@@ -161,5 +161,5 @@ export class LanguageScan {
       settings:this.settings,partial:this.partial||languages.length>24,
       missing:[...this.imports].filter(lib=>!this.declared.has(lib))};
   }
-  clear(){for(const {data} of this.buffers)data.fill(0);this.buffers=[];this.pythonFiles.clear();}
+  clear(){for(const {data} of this.buffers)data.fill(0);this.buffers=[];this.inspected.clear();}
 }

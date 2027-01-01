@@ -62,7 +62,7 @@ export async function status(request: Request) {
     if (host === "vercel") {
       const d = await json(await provider(host, "/v13/deployments/" + id, signal));
       const project = vercelProject();
-      if (d.id !== id || (project && d.projectId !== project)) return reply("paused");
+      if (d.id !== id || (project && (d.projectId??d.project?.id) !== project)) return reply("paused");
       phase = d.readyState;
       if (action !== "status") {
         if (!project && !/^launchpad-[a-f0-9-]{12}$/.test(d.name)) return reply("blocked");

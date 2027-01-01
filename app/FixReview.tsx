@@ -31,6 +31,7 @@ const copy = {
     "मंज़ूरी पर वही ZIP फिर भेजकर अलग कॉपी बनेगी। मूल फ़ाइलें और उनमें मौजूद पासवर्ड कॉपी में भी रहेंगे। इसे निजी रखें।",
     "Approval par wahi ZIP phir bhejkar alag copy banegi. Baaki files aur secrets copy mein bhi rahenge. Ise private rakho."],
   failure:["Couldn’t create the copy. Check the original ZIP again.", "कॉपी नहीं बनी। मूल ZIP फिर जाँचें।", "Copy nahi bani. Original ZIP phir check karo."],
+  container:["Create both files for a container build. Review the image and commands first.","कंटेनर की दोनों फ़ाइलें बनाने से पहले इमेज और कमांड जाँचें।","Dono container files banane se pehle image aur commands check karo."],
   pythonDeps:["Add these libraries. Check compatible versions before publishing.","ये लाइब्रेरी जोड़ें। प्रकाशन से पहले संस्करण जाँचें।","Libraries add karo. Publish karne se pehle versions check karo."],
   pythonStart:["Use a production server on the hosting port.","होस्ट के पोर्ट पर सर्वर चलाएँ।","Hosting port par production server chalao."],
   dependencies:["Restore package versions from package-lock.json. Verify each package before approving.","लॉक फ़ाइल से पैकेज जोड़ें। पहले नाम जाँचें।","Lock file se packages restore karo. Pehle naam verify karo."],
@@ -110,6 +111,10 @@ export default function FixReview({cause,onCopy,open,setOpen,lang, file, source,
           {ranks?.length === 0 && <p>{t("none")}</p>}
         </>}
       </div>
+      <button type="button" disabled={!!busy} onClick={()=>setSelected(selected.length===fixes.length?[]:fixes.map(f=>f.id))}
+        className="my-2 cursor-pointer font-semibold text-blue-700 underline">
+        {(selected.length===fixes.length?["Clear selection","चयन हटाएँ","Selection hatao"]:["Fix all supported errors · select for review","सभी उपलब्ध सुधार समीक्षा के लिए चुनें","Sab supported fixes review ke liye chuno"])[lang]}
+      </button>
       <div className="divide-y divide-slate-200">
         {fixes.map(f => <label className="flex cursor-pointer items-start gap-3 py-4" key={f.id}>
           <input type="checkbox" disabled={!!busy} className="mt-1 size-5 shrink-0 accent-blue-700"

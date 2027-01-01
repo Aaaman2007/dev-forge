@@ -1,3 +1,4 @@
+import {portableProject,type Portable} from "./portable";
 import {pythonProject,type PythonPlan} from "./python";
 import { LanguageScan, type Profile } from "./languages";
 import { importIssues } from "./imports";
@@ -18,6 +19,8 @@ export type ProjectResult = {
   hasBuild?:boolean;
   profile?:Profile;
   python?:PythonPlan;
+  portable?:Portable;
+  sensitive?:boolean;
   status: "analysis" | "found" | "missing" | "invalid" | "multiple" | "oversized" | "uncertain";
   title: string;
   next: string;
@@ -73,7 +76,11 @@ export class ProjectDetector {
     const profile=this.scan.result(this.count,this.manifest);
     const analysis:ProjectResult={status:"analysis",profile,title:"Project type detected",
       next:"Check the suggested hosting requirements before publishing."};
-    if(!this.count && profile.kind==="python")return pythonProject(profile,this.files,this.scan.pythonFiles,approval)??analysis;
+    if(!this.count){
+      const portable=portableProject(profile,this.files,this.scan.inspected,approval);
+      if(portable && (profile.kind!=="static" || ![...this.files].some(p=>/(^|\/)(app|index|server)\.[cm]?js$/.test(p)&&/\.listen\s*\(/.test(this.sources.select(".").files.get(p)?.toString()??""))))return portable;
+      if(profile.kind==="python")return pythonProject(profile,this.files,this.scan.inspected,approval)??analysis;
+    }
     if(this.count===1 && profile.mixed)return analysis;
     if (!this.count && (profile.manifests.length || profile.kind==="python"))return analysis;
     if (!this.count) {

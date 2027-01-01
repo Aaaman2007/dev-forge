@@ -56,7 +56,7 @@ const groups = {
   port:["invalidPort","fixedPort","scanLimited"], host:["localOnly"], build:["buildMissing"],
   env:["publicSecret","settingMissing","configMissing"], db:[],
 } satisfies Record<string,IssueCode[]>;
-const topics = {pythonDeps:"build",pythonStart:"start",dependencies:"build",manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
+const topics = {container:"build",pythonDeps:"build",pythonStart:"start",dependencies:"build",manifest:"start",start:"start",port:"port",host:"host",build:"build",version:"node",example:"env"} as const;
 
 export function makeTurn(topic:Topic, done:Set<number>, count:number, previous?:Turn):Turn {
   if (topic !== "first" && topic !== "next") return {topic};
@@ -69,6 +69,11 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
   const {topic,ranked} = turn;
   const steps = project ? reviewSteps(project,lang) : [];
   const select = (en:string,hi:string,mix:string) => [en,hi,mix][lang];
+  if(project?.portable && !["zip","github","privacy","cost"].includes(topic)){
+    if(project.fixes?.length)return select("Review the proposed Docker files before approving a copy.","कॉपी बनाने से पहले Docker फ़ाइलें जाँचें।","Copy approve karne se pehle Docker files check karo.");
+    return project.portable.kind==="static"?select("Run a simulation. Use an existing Netlify site for publishing.","अभ्यास करें। प्रकाशन के लिए Netlify साइट जोड़ें।","Simulation chalao. Publish karne ke liye Netlify site jodo."):
+      select("Review the Dockerfile. Real hosting requires a matching Railway GitHub service.","Dockerfile जाँचें और Railway GitHub सेवा जोड़ें।","Dockerfile check karo aur Railway GitHub service jodo.");
+  }
   if(project?.python && !["zip","github","privacy","cost"].includes(topic)){
     const py=project.python;
     if(topic==="db")return [project.profile!.databases.join(", ")||select("Unknown","पता नहीं","Unknown"),guidance(project.profile!,lang).storage].filter(Boolean).join(" ");

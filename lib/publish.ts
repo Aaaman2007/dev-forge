@@ -1,3 +1,4 @@
+import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
@@ -24,6 +25,7 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
       signal.throwIfAborted();
       if (entry.fileName.endsWith("/") || !entry.fileName.startsWith(prefix)) continue;
       const file = entry.fileName.slice(prefix.length);
+      if(project.portable?.kind==="static" && !publicAsset(file))continue;
       if (
         /(^|\/)(?:node_modules|\.git|\.vercel|\.next|\.env(?:\..*)?|\.npmrc|\.yarnrc(?:\.yml)?|\.ssh|\.aws|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials(?:\.json)?)(?:\/|$)|\.(pem|key|pfx|p12|sqlite3?|db|db-wal|db-shm|sqlite3?-(?:wal|shm|journal)|pyc|log|zip)$/i.test(
           file,
@@ -48,7 +50,7 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
         data.fill(0);
       }
     }
-    const required=project.python?[project.python.entry.split(":")[0]+".py","requirements.txt","Procfile"]:["package.json"];
+    const required=project.portable?[project.portable.kind==="static"?"index.html":"Dockerfile"]:project.python?[project.python.entry.split(":")[0]+".py","requirements.txt","Procfile"]:["package.json"];
     if (!required.every(name=>files.some(f=>f.file===name)))throw new Error();
     return files;
   } finally {
@@ -86,6 +88,11 @@ export async function launch(
   )
     return reply("blocked");
   if (project.status !== "found" || blockers(project).length) return reply("blocked");
+  if(real && project.portable){
+    if(project.portable.kind==="static" ? mode!=="netlify" : mode!=="railway")return reply("blocked");
+    if(project.portable.kind==="container" && (request.headers.get("x-launchpad-container")!=="reviewed" ||
+       project.profile?.databases.includes("SQLite") && request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
+  }
   if(real && project.python){
     if(mode==="netlify")return reply("blocked");
     if(project.python.sqlite && (mode!=="railway" || request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
@@ -141,7 +148,7 @@ export async function launch(
   try {
     if (mode === "netlify") {
       if (target !== env.NETLIFY_SITE_ID) return reply("blocked");
-      const roots = ["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
+      const roots = project.portable?.kind==="static"?[""]:["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
       if (roots.length !== 1) return reply("staticOnly");
       const assets = Object.create(null);
       for (const { file, data } of files) {
