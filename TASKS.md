@@ -99,7 +99,7 @@ For a real application test, confirm the provider account, exact destination, pe
 
 ### Results from the integration checkout
 
-- 279 tests passed across 24 Vitest files. Provider and social identity exchanges use test doubles.
+- 281 tests passed across 24 Vitest files. Provider and social identity exchanges use test doubles.
 - TypeScript and the Next.js production build passed. The production dependency audit reported zero known vulnerabilities at test time.
 - The Chromium browser fixture passed, including a negative API check.
 - Mobile Chromium imported Aaaman2007/todo-app over the network and checked all three languages, SQLite guidance, layout and simulation. A separate broken Flask ZIP passed approval, recheck, downloaded ZIP contents, simulation and undo.

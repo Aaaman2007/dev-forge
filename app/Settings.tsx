@@ -4,7 +4,7 @@ import {generated,managed} from "../lib/settings";
 import type {Language} from "../lib/messages";
 import type {ProjectResult} from "../lib/project";
 
-export default function Settings({lang,project,target,account,repo}:{repo?:string;lang:Language;project:ProjectResult;target:string;account:string}){
+export default function Settings({lang,project,target,account,repo,invalidate}:{invalidate?:()=>void;repo?:string;lang:Language;project:ProjectResult;target:string;account:string}){
   const provider=repo?"Railway":"Vercel";
   const keys=repo?[...managed,"DATABASE","COOKIE_SECURE","FLASK_DEBUG"]:managed;
   const names=(project.python?.settings??project.environment?.items.filter(i=>!i.publicHint).map(i=>i.name)??[]).filter(k=>keys.includes(k));
@@ -23,7 +23,7 @@ export default function Settings({lang,project,target,account,repo}:{repo?:strin
       <p>{t("Only add a public address when the current service is safe to expose. Existing deployments may become accessible immediately.","सेवा अभी सार्वजनिक हो सकती है। पहले सुरक्षा जाँचें।","Service abhi public ho sakti hai. Pehle safety check karo.")}</p>
       <button type="button" disabled={busy||storage==="busy"||!!address} className="font-semibold text-amber-900 underline" onClick={async()=>{
         if(!confirm(t("Expose the existing Railway service publicly and accept potential charges?","Railway सेवा सार्वजनिक करें और संभावित शुल्क स्वीकारें?","Railway service public karein? Charges lag sakte hain.")+" "+target+" · "+repo))return;
-        update("busy");
+        invalidate?.();update("busy");
         try{
           const r=await fetch("/api/railway/setup",{method:"POST",headers:{"content-type":"application/json","x-launchpad-github":repo,
             "x-launchpad-target":target,"x-launchpad-account":account,"x-launchpad-confirm":"create-public-address-accept-charges"},body:"{}"});
@@ -36,7 +36,7 @@ export default function Settings({lang,project,target,account,repo}:{repo?:strin
       <p>{t("New service only. A volume at /data can cost money and may restart your service. Existing data is not migrated.","केवल नई सेवा के लिए। /data स्टोरेज का शुल्क लग सकता है और सेवा रीस्टार्ट हो सकती है। पुराना डेटा नहीं जाएगा।","New service only. /data par charges aur restart ho sakte hain. Purana data migrate nahi hoga.")}</p>
       <button type="button" disabled={busy||!!storage} className="font-semibold text-amber-900 underline" onClick={async()=>{
         if(!confirm(t("Create a Railway volume at /data and accept potential charges?","/data पर स्टोरेज बनाकर संभावित शुल्क स्वीकार करें?","Railway par /data volume banayein? Charges lag sakte hain.")+" "+target+" · "+repo))return;
-        result("busy");
+        invalidate?.();result("busy");
         try{
           const r=await fetch("/api/railway/setup",{method:"POST",headers:{"content-type":"application/json","x-launchpad-github":repo!,
             "x-launchpad-target":target,"x-launchpad-account":account,"x-launchpad-confirm":"create-volume-accept-charges"},body:"{}"});
@@ -51,7 +51,7 @@ export default function Settings({lang,project,target,account,repo}:{repo?:strin
       const form=e.currentTarget;
       const value=generate?undefined:new FormData(form).get("value");
       const input=form.querySelector("input[type=password]") as HTMLInputElement|null;
-      if(input)input.value="";show("busy");
+      if(input)input.value="";invalidate?.();show("busy");
       try{
         const r=await fetch(repo?"/api/railway/setup":"/api/settings",{method:"POST",headers:{"content-type":"application/json",...(repo?{"x-launchpad-github":repo}:{}),"x-launchpad-confirm":"create-production-setting",
           "x-launchpad-target":target,"x-launchpad-account":account},body:JSON.stringify({key,value,generate})});

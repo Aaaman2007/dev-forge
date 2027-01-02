@@ -102,3 +102,25 @@ test("SQLite requires matching Railway GitHub service, private settings and stor
   expect((await run({storage:"persistent-confirmed",private:"confirmed"})).state).toBe("building");
   expect(JSON.parse(fetch.mock.calls[1][1].body).variables.commitSha).toBe(sha);
 });
+
+test("Flask publishing rechecks DATABASE storage before requesting deployment",async()=>{
+  for(const [key,value] of Object.entries({LAUNCHPAD_RAILWAY:"1",RAILWAY_SERVICE_ID:"service",RAILWAY_ENVIRONMENT_ID:"env",RAILWAY_API_TOKEN:"mock"}))vi.stubEnv(key,value);
+  const github="example/storage-test",sha="b".repeat(40);
+  const bytes=zip({"app.py":todo+"database = os.getenv('DATABASE')\n","requirements.txt":requirements,Procfile:proc});
+  const {project}=await validateZip(bytes,signal);
+  const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+  const run=async()=>(await launch(req({github,launch:"railway",target:"service.env",confirm:"publish-reviewed-files",storage:"persistent-confirmed",private:"confirmed"}),bytes,project,signal,sha)).json();
+  const queue=(path:string)=>{
+    for(const data of [{serviceInstance:{rootDirectory:"/",source:{repo:github}}},
+      {service:{projectId:"p"},environment:{volumeInstances:{edges:[{node:{serviceId:"service",mountPath:"/data"}}]}}},
+      {variables:{DATABASE:path,SECRET_KEY:"private"}},{domains:{serviceDomains:[{domain:"demo.up.railway.app"}],customDomains:[]}}])
+      fetch.mockResolvedValueOnce(Response.json({data}));
+  };
+  queue("/tmp/app.db");
+  expect((await run()).state).toBe("settings");
+  expect(fetch).toHaveBeenCalledTimes(4);
+  queue("/data/app.db");
+  fetch.mockResolvedValueOnce(Response.json({data:{serviceInstanceDeployV2:"release"}}));
+  expect((await run()).state).toBe("building");
+  expect(JSON.parse(fetch.mock.calls[8][1].body).variables.commitSha).toBe(sha);
+});

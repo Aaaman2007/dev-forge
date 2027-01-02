@@ -1,3 +1,4 @@
+import {checkRailway} from "./railway-check";
 import {needsStorage} from "./workflow";
 import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
@@ -128,6 +129,9 @@ export async function launch(
         project.root.includes("/")
       )
         return reply("blocked");
+      const py=project.python;
+      if(py?.framework==="Flask" && py.sqlite && py.settings.includes("DATABASE") &&
+        (await checkRailway(py.settings,signal)).state!=="ready")return reply("settings");
       if(!reserve(request,"railway",target))return reply("duplicate");
       const data = await railway(
         `mutation($serviceId:String!,$environmentId:String!,$commitSha:String!){

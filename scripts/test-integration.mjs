@@ -38,6 +38,10 @@ try {
  await page.goto(url,{waitUntil:'networkidle'});
  await btn("GitHub");
  await page.locator("input[inputmode=url]").fill('https://github.com/Aaaman2007/todo-app');
+ await page.route("**/api/upload",async route=>{
+   const response=await route.fetch();
+   await route.fulfill({response,headers:{...response.headers(),"x-launchpad-railway":"svc.env"}});
+ },{times:1});
  const wait=page.waitForResponse(r=>r.url().endsWith('/api/upload'),{timeout:35000});
  await btn("Check GitHub project");
  const reply=await (await wait).json();
@@ -58,7 +62,17 @@ try {
    const report=await page.locator('body').innerText();
    assert(!report.includes("Skipped") && !report.includes("Building application") && report.includes("Files packaged"));
  };
- await simulate();
+ await page.route("**/api/railway/check",route=>route.fulfill({json:{state:"review",checks:{volume:true,database:false}}}));
+ await btn("Deploy My App");
+ const real=page.getByRole("checkbox",{name:"Real hosting on Railway"});
+ await real.check();
+ await btn("Check Railway setup");
+ await page.getByText(/Set DATABASE to a file/).waitFor();
+ await real.uncheck();
+ await btn("Run simulation");
+ await page.getByText(/Simulation complete. No code ran/).first().waitFor();
+ assert.equal(await page.getByText('Open Website').count(),0);
+ assert((await page.locator('body').innerText()).includes("Files packaged"));
  await btn('Check another project');
  const buffer=Buffer.from(zipSync({"app.py":strToU8("from flask import Flask\napp = Flask(__name__)")}));
  await page.locator("input[type=file]").setInputFiles({name:"broken.zip",mimeType:"application/zip",buffer});

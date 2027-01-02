@@ -42,3 +42,11 @@ Generated Dockerfiles are proposals. No image was built. Docker Compose and arbi
 - [Netlify API and OAuth](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
 - [Vercel REST API](https://vercel.com/docs/rest-api)
 - [GitHub repository archives](https://docs.github.com/en/rest/repos/contents)
+
+## Railway setup check for Flask and SQLite
+
+Import the public GitHub repository after selecting its Railway service and environment. Open **Deploy My App**, select **Real hosting on Railway** and click **Check Railway setup**. This check only reads configuration. Creating a volume or public address is a separate action and may cost money.
+
+For Flask projects that read DATABASE and use SQLite, Launchpad checks the repository root, a volume attached to the selected service in that environment, and a direct file path on the mount such as /data/app.db. It requires a Railway-generated public address. Custom domains alone, nested paths, sealed values that cannot be read and unresolved variable references may prevent verification. For detected keys it checks SECRET_KEY presence, COOKIE_SECURE set to 1, and FLASK_DEBUG absent or 0. These are conventions for the example Flask app. They do not prove that the app uses those settings or that data survives a restart.
+
+The server repeats the checks before requesting deployment. On failure review the Railway settings and retry the check. Never change an existing database path without backing up and migrating the data first. Tests cover mocked API responses. Verification against an authorized Railway service is pending.

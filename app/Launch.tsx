@@ -2,6 +2,7 @@
 
 import {needsStorage} from "../lib/workflow";
 import { useState, useEffect, useRef } from "react";
+import RailwayCheck from "./RailwayCheck";
 import Settings from "./Settings";
 import SimulationReport from "./SimulationReport";
 import Preflight from "./Preflight";
@@ -179,7 +180,11 @@ export default function Launch({
   const privateCheck=!!py && !!(py.settings.length || project.profile?.settings);
   const [storage,confirmStorage]=useState(false);
   const [settings,confirmSettings]=useState(false);
-  const approvedSetup=(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
+  const checkRequired=py?.framework==="Flask"&&py.sqlite&&py.settings.includes("DATABASE");
+  const [revision,bump]=useState(0);
+  const binding=JSON.stringify([targets.railway,targets.railwayAccount,typeof file==="string"?file:"",revision]);
+  const [verified,verify]=useState("");
+  const approvedSetup=(!checkRequired||verified===binding)&&(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
   if(sqlite){targets={...targets,netlify:""};render=undefined;}
   if(project.portable || sqlite || privateCheck && !targets.vercel)direct=false;
   const available = site?!!targets.netlify:container?!!targets.railway:direct || !!targets.railway || !!targets.netlify;
@@ -401,7 +406,7 @@ export default function Launch({
                       type="checkbox"
                       checked={real}
                       onChange={(e) => {
-                        reviewContainer(false);confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
+                        bump(n=>n+1);reviewContainer(false);confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
                         setApproved(false);
                       }}
                     />
@@ -441,7 +446,8 @@ export default function Launch({
                     {host === "netlify" && " · " + project.staticOutput + "/ · HTML + assets"}
                   </p>
                 )}
-                {real && host==="railway" && typeof file==="string" && <Settings project={project} target={targets.railway} account={targets.railwayAccount} repo={file} lang={lang}/>}
+                {real && host==="railway" && typeof file==="string" && <Settings project={project} target={targets.railway} account={targets.railwayAccount} repo={file} lang={lang} invalidate={()=>{bump(n=>n+1);setApproved(false);confirmStorage(false);confirmSettings(false);}}/>}
+                {real && host==="railway" && typeof file==="string" && checkRequired && <RailwayCheck key={binding} repo={file} lang={lang} settings={py.settings} target={targets.railway} account={targets.railwayAccount} onReady={ok=>{verify(ok?binding:"");if(!ok)setApproved(false);}}/>}
                 {real && host==="vercel" && targets.vercel && <Settings project={project} target={targets.vercel} account={targets.account} lang={lang}/>}
                 {real && container && <label className="my-3 block"><input type="checkbox" checked={reviewed} onChange={e=>reviewContainer(e.target.checked)}/> {["I reviewed the Dockerfile, build context and private settings.","मैंने Dockerfile, फ़ाइलें और सेटिंग्स जाँच लीं।","Dockerfile, files aur settings check kar li."][lang]}</label>}
                 {real && sqlite && <label className="my-3 block"><input type="checkbox" checked={storage} onChange={e=>confirmStorage(e.target.checked)}/> {["I verified the SQLite file is on permanent storage.","मैंने जाँचा कि SQLite फ़ाइल स्थायी स्टोरेज पर है।","Maine SQLite file permanent storage par verify ki hai."][lang]}</label>}
