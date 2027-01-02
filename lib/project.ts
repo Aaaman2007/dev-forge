@@ -15,6 +15,7 @@ import { MiB } from "./limits";
 const ignored = new Set(["node_modules", ".git", "dist", "build", ".next", "__macosx", "coverage"]);
 
 export type ProjectResult = {
+  folders?:string[];
   staticOutput?:string;
   hasBuild?:boolean;
   profile?:Profile;

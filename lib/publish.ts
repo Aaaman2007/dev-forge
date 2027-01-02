@@ -4,7 +4,7 @@ import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
 import { siteId, configured, provider, instance, railway, railwayService, json } from "./hosting";
 import { fromBufferPromise } from "yauzl";
-import { randomUUID } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
 import type { ProjectResult } from "./project";
 import { blockers, nodeTarget } from "./workflow";
 import { localBrowser } from "./render";
@@ -60,6 +60,18 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
 
 const reply = (state: string, extra: Record<string, string> = {}) =>
   Response.json({ state, ...extra }, { headers: { "Cache-Control": "no-store" } });
+// Reserve immediately before the provider write. An ambiguous response may
+// already have started a build. Never retry a provider mutation automatically.
+const submissions=new Map<string,number>();
+function reserve(request:Request,host:"railway"|"vercel"|"netlify",target:string|null){
+  const now=Date.now();
+  for(const [key,until] of submissions)if(until<=now)submissions.delete(key);
+  const key=createHash("sha256").update(JSON.stringify([host,target,sessionBinding(host),
+    request.headers.get("x-launchpad-source"),request.headers.get("x-launchpad-github")])).digest("hex");
+  if(submissions.has(key)||submissions.size>=500)return false;
+  submissions.set(key,now+60000);
+  return true;
+}
 export async function launch(
   request: Request,
   input: Buffer,
@@ -114,6 +126,7 @@ export async function launch(
         project.root.includes("/")
       )
         return reply("blocked");
+      if(!reserve(request,"railway",target))return reply("duplicate");
       const data = await railway(
         `mutation($serviceId:String!,$environmentId:String!,$commitSha:String!){
         serviceInstanceDeployV2(serviceId:$serviceId,environmentId:$environmentId,commitSha:$commitSha)
@@ -160,6 +173,7 @@ export async function launch(
       }
       const body = new Uint8Array(zipSync(assets, { level: 0 }));
       try {
+        if(!reserve(request,"netlify",target))return reply("duplicate");
         const result = await provider("netlify", "/sites/" + target + "/deploys", signal, "POST", body);
         if (!result.ok) return reply(result.status >= 500 ? "uncertain" : "rejected");
         const data = await result.json();
@@ -177,6 +191,7 @@ export async function launch(
     if (projectId && destination?.id !== projectId) return reply("blocked");
     const name = projectId ? destination.name : "launchpad-" + randomUUID().slice(0, 12);
     if (typeof name !== "string" || !/^[a-z0-9._-]{1,100}$/.test(name)) return reply("blocked");
+    if(!reserve(request,"vercel",target))return reply("duplicate");
     const result = await provider(
       "vercel",
       "/v13/deployments",

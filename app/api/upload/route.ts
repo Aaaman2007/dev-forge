@@ -34,8 +34,11 @@ async function handle(request: Request) {
   if (request.headers.has("content-encoding") && request.headers.get("content-encoding") !== "identity")
     return fail(415, "type");
   const repo = request.headers.get("x-launchpad-github");
+  const privateImport=request.headers.get("x-launchpad-private-import")==="read";
   const declared = request.headers.get("content-length");
-  if (repo !== null && request.body && declared !== "0") return fail(415, "type");
+  if(privateImport&&(!repo||!localBrowser(request)||request.headers.get("content-type")!=="application/octet-stream"||
+    !/^[1-9]\d{0,2}$/.test(declared??"")||Number(declared)>512))return fail(403,"origin");
+  if (!privateImport && repo !== null && request.body && declared !== "0") return fail(415, "type");
   if (repo === null && (request.headers.get("content-type") !== "application/zip" || !request.body))
     return fail(415, "type");
   if (declared && Number(declared) > uploadLimit) return fail(413, "size");
@@ -52,9 +55,11 @@ async function handle(request: Request) {
   let bytes: Buffer | undefined;
   const edits = new Map<string, Buffer>();
   try {
-    const enabled=repo && (renderConfig() || configured("railway")) && localBrowser(request);
+    const credential=privateImport?await request.text():undefined;
+    if(privateImport&&!/^(?:github_pat_|ghp_)[a-zA-Z0-9_]{12,490}$/.test(credential??""))return fail(403,"repoMissing");
+    const enabled=!privateImport && repo && (renderConfig() || configured("railway")) && localBrowser(request);
     const commit=enabled ? await headCommit(repo,signal).catch(()=>undefined) : undefined;
-    const source = repo !== null ? await githubArchive(repo, signal, commit) : request;
+    const source = repo !== null ? await githubArchive(repo, signal, commit,credential) : request;
     reader = source.body!.getReader();
     const length = source.headers.get("content-length");
     if (Number(length) > uploadLimit) throw new UploadError("size", 413);
@@ -75,6 +80,10 @@ async function handle(request: Request) {
     if (length !== null && used !== capacity) throw new Error();
     const input = bytes.subarray(0, used);
     const digest = createHash("sha256").update(input).digest("hex");
+    if(privateImport){
+      await validateZip(input,signal);
+      return new Response(new Uint8Array(input),{headers:{"Content-Type":"application/zip","Cache-Control":"no-store","Content-Disposition":"attachment; filename=project.zip","X-Content-Type-Options":"nosniff"}});
+    }
     const approved = request.headers.get("x-launchpad-approve");
     if (approved !== null) {
       const ids = approved.split(",");
@@ -92,6 +101,13 @@ async function handle(request: Request) {
     }
     const { files: count, project } = await validateZip(input, signal);
     signal.throwIfAborted();
+    const part=request.headers.get("x-launchpad-folder");
+    if(part!==null){
+      const folder=project.folders?.[Number(part)];
+      if(!folder||!/^\d{1,2}$/.test(part)||project.sensitive||request.headers.get("x-launchpad-source")!==digest)return fail(409,"changed");
+      const copy=await makeCopy(input,edits,signal,folder);
+      return new Response(copy.bytes,{headers:{"Content-Type":"application/zip","Content-Disposition":"attachment; filename=app.zip","Cache-Control":"no-store"}});
+    }
     if (request.headers.has("x-launchpad-launch")) {
       if (request.headers.get("x-launchpad-source")!==digest) return fail(409,"changed");
       const result=await launch(request,input,project,signal,commit);

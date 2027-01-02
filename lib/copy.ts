@@ -6,7 +6,7 @@ import { uploadLimit } from "./limits";
 
 // Only called with the same buffer that passed validateZip in this request.
 // Repack entries in memory, preserving file bytes and ordinary permission bits.
-export async function makeCopy(original: Buffer, edits: Map<string, Buffer>, signal: AbortSignal) {
+export async function makeCopy(original: Buffer, edits: Map<string, Buffer>, signal: AbortSignal, folder?:string) {
   const zip = await fromBufferPromise(original, {lazyEntries:true, strictFileNames:true, autoClose:false});
   const out = new ZipFile();
   const stream = out.outputStream as Readable;
@@ -21,7 +21,9 @@ export async function makeCopy(original: Buffer, edits: Map<string, Buffer>, sig
     for await (const entry of zip.eachEntry()) entries.push(entry);
     signal.throwIfAborted();
     for (const entry of entries) {
-      const path = entry.fileName;
+      if(folder&&!entry.fileName.startsWith(folder+"/"))continue;
+      const path = folder?entry.fileName.slice(folder.length+1):entry.fileName;
+      if(!path)continue;
       const mode = (entry.externalFileAttributes >>> 16) & 0o777;
       const options = {mode: 0o100000 | (mode || 0o644)};
       if (path.endsWith("/")) out.addEmptyDirectory(path);

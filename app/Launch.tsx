@@ -32,6 +32,7 @@ const labels = {
     "अभ्यास पूरा हुआ। कोड नहीं चला, ऐप प्रकाशित नहीं हुआ और लिंक नहीं बना।",
     "Simulation complete. Code nahi chala, kuch publish nahi hua aur live link nahi bana.",
   ],
+  duplicate:["A matching release was requested in the last minute. Check its status before trying again.","पिछले मिनट में यही अनुरोध मिला। पहले स्थिति जाँचें।","Pichhle minute mein yahi request aayi thi. Pehle status dekho."],
   sample: ["Simulated failure", "अभ्यास में त्रुटि", "Simulated failure"],
   back: ["Back", "वापस", "Wapas"],
   auto: ["Automatic detection", "अपने आप पहचान", "Auto detect"],
@@ -122,6 +123,7 @@ type State =
   | "prepare"
   | "building"
   | "simulated"
+  | "duplicate"
   | "sample"
   | "verified"
   | "failed"
@@ -294,7 +296,7 @@ export default function Launch({
         setDestination(data.name ?? "");
         setState("building");
       } else if (
-        ["staticOnly", "blocked", "settings", "packageError", "rejected", "uncertain"].includes(data.state)
+        ["duplicate", "staticOnly", "blocked", "settings", "packageError", "rejected", "uncertain"].includes(data.state)
       )
         setState(data.state);
       else setState(real ? "uncertain" : "blocked");
