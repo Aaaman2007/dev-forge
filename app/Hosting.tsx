@@ -75,7 +75,7 @@ export default function Hosting({ lang }: { lang: Language }) {
   return (
     <>
       <button
-        onClick={check}
+        id="connect-hosting" onClick={check}
         className="cursor-pointer rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700"
       >
         {label}

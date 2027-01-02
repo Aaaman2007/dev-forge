@@ -1,7 +1,7 @@
 import type {BrowserContext} from "playwright-core";
 
 type Step={action:"open"|"click"|"fill"|"visible"|"api";path?:string;label?:string;text?:string};
-export type CheckResult={action:Step["action"];ok:boolean};
+export type CheckResult={action:Step["action"]|"assets"|"mobile";ok:boolean};
 export function plan(raw:string|undefined):Step[]{
   const list=JSON.parse(raw||"[]");
   if(!Array.isArray(list)||list.length>12) throw Error();
@@ -28,6 +28,10 @@ export async function inspect(context:BrowserContext, origin:string,steps:Step[]
     return route.continue({headers:{accept:request.headers().accept??"*/*"}});
   });
   const page=await context.newPage();
+  let broken=false;
+  page.on("response",res=>{
+    if(res.url().startsWith(origin+"/")&&res.status()>=400&&["script","stylesheet","image","font"].includes(res.request().resourceType()))broken=true;
+  });
   page.setDefaultTimeout(5000);
   page.on("pageerror",()=>errors++);
   for(const step of steps){
@@ -65,6 +69,16 @@ export async function inspect(context:BrowserContext, origin:string,steps:Step[]
       results.push({action:step.action,ok:false});
       break;
     }
+  }
+  if(results.every(item=>item.ok)){
+    try{
+      await page.waitForLoadState("load");
+      results.push({action:"assets",ok:!broken});
+      await page.setViewportSize({width:375,height:812});
+      await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      const fits=await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1&&document.body.getBoundingClientRect().height>0);
+      results.push({action:"mobile",ok:fits&&!errors});
+    }catch{results.push({action:"mobile",ok:false});}
   }
   return results;
 }

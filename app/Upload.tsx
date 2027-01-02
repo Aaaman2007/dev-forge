@@ -58,6 +58,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [project, setProject] = useState<ProjectResult>();
   const [done] = useState(new Set<number>());
   const [session,setSession] = useState(0);
+  const [progress,note]=useState("");
+  const [revision,refresh]=useState(0);
   const [failureCause,diagnose]=useState<Cause>();
   const [expanded,setExpanded] = useState(false);
   const review = useRef<HTMLDivElement>(null);
@@ -153,7 +155,19 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setOriginal(undo.original);setProject(undo.project);setDeployment(undo.deployment);
     setUndo(undefined);setCorrected(undefined);setSession(n=>n+1);setExpanded(false);diagnose(undefined);
   }
+  async function refreshTargets(){
+    if(!original||busy||demo)return;
+    setBusy(true);setError(undefined);
+    try{
+      const response=await fetch("/api/upload",archiveRequest(original.file));
+      if(!response.ok||response.headers.get("x-launchpad-source")!==original.source)return setError("changed");
+      setOriginal({...original,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on"});
+      if(typeof original.file==="string")setDeployment({repo:original.file,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")});
+      refresh(x=>x+1);
+    }catch{setError("network");}finally{setBusy(false);}
+  }
   function reset(){
+    note("");
     saveBundle(undefined);setError(undefined);setUndo(undefined);setDemo(false);
     diagnose(undefined);
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
@@ -168,7 +182,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     });
   }
   const steps = project ? reviewSteps(project,lang) : [];
-  const chat = <ProjectChat canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
+  const chat = <ProjectChat progress={progress} canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
     count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai && !project?.python && !project?.portable} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
@@ -217,6 +231,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
         {warning}
+        {error&&<p role="alert">{problems[error][lang]}</p>}
         {bundle&&<button className="mb-3 text-blue-700 underline" onClick={()=>{setUndo(undefined);setCorrected(undefined);setOriginal(undefined);setExpanded(false);setProject(bundle.report);setSession(n=>n+1);}}>{["Choose another app","दूसरा ऐप चुनें","Dusra app chuno"][lang]}</button>}
         {project.portable && <section className="mt-3 rounded-xl border border-blue-100 bg-white p-4">
           <strong>{project.portable.runtime} · {project.portable.kind==="static"?"Netlify":"Railway"}</strong>
@@ -241,7 +256,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={project.python||project.portable?undefined:deployment} review={showReview}/>}
+        </> : original && <Launch note={note} refresh={refreshTargets} refreshing={busy} demo={demo} fixed={!!corrected} reset={reset} key={original.source+revision} {...original} project={project} lang={lang} render={project.python||project.portable?undefined:deployment} review={showReview}/>}
         {!project.python && !project.portable && <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}

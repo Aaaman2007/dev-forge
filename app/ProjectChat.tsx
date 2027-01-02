@@ -33,10 +33,10 @@ const labels = {
 } as const;
 
 type Props = {
-  canPreview:boolean;file?:File; uploading:boolean; choose:(file?:File)=>void; upload:()=>Promise<void>;
+  progress:string;canPreview:boolean;file?:File; uploading:boolean; choose:(file?:File)=>void; upload:()=>Promise<void>;
   error?:string; review:()=>void; project?:ProjectResult; lang:Language; done:Set<number>; count:number; ai:boolean };
 
-export default function ProjectChat({canPreview,project,lang,done,count,ai,file,uploading,choose,upload,error,review}:Props) {
+export default function ProjectChat({progress,canPreview,project,lang,done,count,ai,file,uploading,choose,upload,error,review}:Props) {
   const [open,setOpen] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -78,7 +78,7 @@ export default function ProjectChat({canPreview,project,lang,done,count,ai,file,
     if (pending.current) return;
     const turn=makeTurn(topic,done,count,previous);
     setDraft("");
-    if (!useAI || !available || topic==="cost" || topic==="help" || topic==="ai" ||
+    if (topic==="live"||project?.python||project?.portable||!useAI || !available || topic==="cost" || topic==="help" || topic==="ai" ||
         (turn.index!==undefined && project && turn.index>=count)) {
       append(turn);
       return;
@@ -148,7 +148,7 @@ export default function ProjectChat({canPreview,project,lang,done,count,ai,file,
     <div ref={log} role="log" aria-live="polite" className="max-h-72 space-y-3 overflow-y-auto [overflow-wrap:anywhere]">
       {history.map((turn,i)=><div key={i} className="pt-3">
         <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-blue-600 px-3 py-2 text-white">{prompts[turn.topic][lang]}{turn.style && turn.style!=="answer" && " · "+styles[turn.style][lang]}</p>
-        <p className="mt-2 w-fit max-w-[95%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 leading-relaxed">{turn.fallback && <strong className="block">{t("fallback")}</strong>}{turn.answer && <strong className="block text-blue-700">AI</strong>}{turn.answer ?? respond(turn.before ? undefined : project,turn,lang)}</p>
+        <p className="mt-2 w-fit max-w-[95%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 leading-relaxed">{turn.fallback && <strong className="block">{t("fallback")}</strong>}{turn.answer && <strong className="block text-blue-700">AI</strong>}{turn.answer ?? (turn.topic==="live"&&progress&&!turn.before?progress:respond(turn.before ? undefined : project,turn,lang))}</p>
       </div>)}
       {busy && <p className="mt-2 text-blue-700">{t("thinking")}</p>}
     </div>
@@ -177,6 +177,8 @@ export default function ProjectChat({canPreview,project,lang,done,count,ai,file,
       className="mt-3 w-full cursor-pointer rounded-xl bg-blue-50 p-3 font-semibold text-blue-800 hover:bg-blue-100">
       {t("review")} · {project.fixes.length} →
     </button>}
+    {progress&&<p role="status" className="mt-2 rounded-xl bg-slate-100 p-3">{progress}</p>}
+    {project&&<button className="mt-2 text-blue-700 underline" onClick={()=>{setOpen(false);document.getElementById("connect-hosting")?.click();}}>{["Connect hosting","होस्टिंग जोड़ें","Hosting connect karo"][lang]}</button>}
     {canPreview && <button
       className="mt-3 w-full rounded-xl bg-blue-600 p-3 font-semibold text-white" onClick={()=>{
         setOpen(false);

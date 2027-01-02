@@ -138,6 +138,7 @@ type State =
   | "unverified";
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
+  note:(message:string)=>void;refresh:()=>void;refreshing:boolean;
   demo:boolean;
   targets: Record<Direct|"netlifyAccount"|"account"|"railwayAccount", string>;
   fixed: boolean;
@@ -152,6 +153,7 @@ type Props = {
   review: (cause?:Cause) => void;
 };
 export default function Launch({
+  note,refresh,refreshing,
   demo,
   targets,
   fixed,
@@ -217,6 +219,12 @@ export default function Launch({
     "mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-600";
   const issues = (project.fixes ?? []).map((f) => f.id);
   const [count,setCount]=useState(0);
+  useEffect(()=>{
+    if(state==="deploy"||state==="preview")note("");
+    else note((real?names[host]:labels.simulation[lang])+" · "+labels[state][lang]+
+      (real&&state==="failed"?" "+remedies[cause][lang].replaceAll("Render",names[host]):""));
+    return ()=>note("");
+  },[note,real,host,state,lang,cause]);
   const running = ["prepare", "building"].includes(state);
   useEffect(() => {
     if (state !== "building") return;
@@ -364,6 +372,10 @@ export default function Launch({
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
               <>
+                {!demo&&!real&&<div className="my-3 flex flex-wrap gap-4 font-semibold text-blue-700">
+                  <button onClick={()=>document.getElementById("connect-hosting")?.click()}>{["Connect hosting","होस्टिंग जोड़ें","Hosting jodo"][lang]}</button>
+                  <button disabled={refreshing} onClick={refresh}>{refreshing?"…":["Refresh destinations","सेवाएँ फिर जाँचें","Destinations refresh karo"][lang]}</button>
+                </div>}
                 {!demo && !py && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
                 {available && (
                   <label className="mt-3 block">

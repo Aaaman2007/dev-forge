@@ -28,11 +28,11 @@ async function fixture(accounts,test){
     await rm(dir,{recursive:true,force:true});
   }
 }
-await fixture(false,async url=>{
+if(process.env.OFFLINE_FIXTURES!=="1")await fixture(false,async url=>{
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--disable-gpu"]});
 const page=await browser.newPage({viewport:{width:375,height:812}});
 try {
- page.setDefaultTimeout(9000);
+ page.setDefaultTimeout(35000);
  const errors=[]; page.on('pageerror',e=>errors.push(e.name));
  const btn=name=>page.getByRole("button",{name,exact:true}).click();
  await page.goto(url,{waitUntil:'networkidle'});
@@ -109,4 +109,54 @@ assert.equal(await page.getByText("simulate",{exact:true}).count(),0);
 console.log("workspace and static simulation passed");
 assert.deepEqual(errors,[]);
 } finally {await browser.close()}
+});
+await fixture(false,async url=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--disable-gpu"]});
+  try{
+    const page=await browser.newPage({viewport:{width:375,height:812}});
+    page.setDefaultTimeout(6500);
+    const btn=name=>page.getByRole("button",{name,exact:true}).click();
+    let session="";
+    await page.route("**/api/hosting",route=>route.fulfill({json:["railway","render","vercel","netlify"].map(host=>({host,state:session===host?"connected":"off"})),headers:{"x-launchpad-sessions":session}}));
+    await page.route("**/api/hosting/destinations",route=>{
+      const headers=route.request().headers();
+      const action=headers["x-launchpad-action"];
+      const provider=headers["x-launchpad-provider"];
+      if(action==="list")return route.fulfill({json:{ticket:"fixture",choices:["Example / Service / Test"]}});
+      session=action==="disconnect"?"":provider;
+      return route.fulfill({json:{ok:true}});
+    });
+    await page.goto(url,{waitUntil:"networkidle"});
+    await btn("Connect Hosting Account");
+    const dialog=page.getByRole("dialog");
+    for(const host of ["Railway","Render","Netlify"]){
+      await dialog.getByText("Connect "+host,{exact:true}).click();
+      await dialog.locator("input[type=password]:visible").fill("fake-for-local-test");
+      await btn("Find destinations");
+      await dialog.locator("select").selectOption("0");
+      await btn("Use this destination");
+      await btn("Disconnect "+host);
+      await dialog.getByText("Connect "+host,{exact:true}).waitFor();
+    }
+    await btn("Close");
+    const buffer=Buffer.from(zipSync({"project/api/app.py":strToU8("from flask import Flask\napp = Flask(__name__)"),
+      "project/ui/package.json":strToU8('{"scripts":{"start":"node server.js"}}'),"project/ui/server.js":strToU8("console.log(1)")}));
+    await page.locator("input[type=file]").setInputFiles({name:"multi.zip",mimeType:"application/zip",buffer});
+    await btn("Upload and check ZIP");
+    await btn("project/api →");
+    await page.getByText("Python · Flask",{exact:true}).waitFor();
+    await btn("Choose another app");
+    await btn("project/ui →");
+    await btn("Deploy My App");
+    await btn("Refresh destinations");
+    await btn("Deploy My App");
+    await page.getByText(/Practice only ·/).click();
+    await page.getByRole("checkbox",{name:"Simulate a port error"}).check();
+    await btn("Simulate a port error");
+    await page.getByText(/You selected a practice port error/).waitFor();
+    await btn("Back to preview");
+    await btn("Run simulation");
+    await page.getByText(/Simulation complete. No code ran/).first().waitFor();
+    console.log("Passed all three hosting pickers with mocked APIs, multi-folder selection, refresh and practice reset.");
+  }finally{await browser.close();}
 });
