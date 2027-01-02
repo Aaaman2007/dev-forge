@@ -11,6 +11,26 @@ export function publicAsset(file:string){
 }
 
 const templates=[
+  {runtime:"Gradio",files:["requirements.txt","app.py"],body:`FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+ENV HOME=/tmp GRADIO_SERVER_NAME=0.0.0.0
+USER 10001
+CMD ["sh","-c","export GRADIO_SERVER_PORT=$PORT && exec python app.py"]`},
+  {runtime:"PHP",files:["index.php"],body:`FROM php:8.4-apache
+WORKDIR /var/www/html
+COPY index.php .
+CMD ["sh","-c","sed -i s/80/$PORT/g /etc/apache2/ports.conf /etc/apache2/sites-enabled/000-default.conf && exec apache2-foreground"]`},
+  {runtime:"Rack",files:["Gemfile","Gemfile.lock","config.ru"],body:`FROM ruby:3.3-slim
+WORKDIR /app
+COPY Gemfile Gemfile.lock ./
+RUN bundle config set deployment true && bundle install
+COPY . .
+ENV HOME=/tmp
+USER 10001
+CMD ["sh","-c","exec bundle exec puma -b tcp://0.0.0.0:$PORT config.ru"]`},
   {runtime:"Go",files:["go.mod","main.go"],body:`FROM golang:1 AS builder
 WORKDIR /src
 COPY . .
@@ -74,6 +94,9 @@ export function portableProject(profile:Profile,files:Set<string>,source:Map<str
   }
   if(profile.docker||has(".dockerignore"))return;
   const match=templates.find(t=>t.files.every(has)&&(
+    t.runtime==="PHP"?paths.length===1&&read("index.php").includes("<?php"):
+    t.runtime==="Rack"?/gem\s+["']puma["']/.test(read("Gemfile"))&&!profile.frameworks.includes("Rails"):
+    t.runtime==="Gradio"?profile.frameworks.includes("Gradio")&&/^gradio\b/im.test(read("requirements.txt"))&&/\.launch\(\s*\)/.test(read("app.py")):
     t.runtime==="Spring Boot"?profile.frameworks.includes(t.runtime)&&paths.some(f=>f.startsWith(prefix+"src/main/java/")&&f.endsWith(".java")):
     t.runtime==="Go"?/\bListenAndServe\b/.test(read("main.go"))&&/["']PORT["']/.test(read("main.go")):
     t.runtime==="Rust"?/["']PORT["']/.test(read("src/main.rs")):

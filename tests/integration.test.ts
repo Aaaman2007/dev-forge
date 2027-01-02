@@ -40,6 +40,9 @@ test("static packages include public assets only and Netlify needs explicit appr
   expect(sent).toEqual(["index.html","assets/main.js"]);
 });
 test.each<[string,Record<string,string>]>([
+  ["PHP",{"index.php":"<?php echo 1;"}],
+  ["Gradio",{"requirements.txt":"gradio","app.py":"import gradio as gr\ndemo.launch()"}],
+  ["Rack",{"Gemfile":"gem 'puma'","Gemfile.lock":"fixture","config.ru":"run App"}],
   ["Django",{"requirements.txt":"django\ngunicorn","config/wsgi.py":"from django.core.wsgi import get_wsgi_application","manage.py":"import django"}],
   ["Go",{"go.mod":"module example","main.go":'http.ListenAndServe(os.Getenv("PORT"),nil)'}],
   ["Streamlit",{"streamlit_app.py":"import streamlit","requirements.txt":"streamlit"}],
@@ -105,6 +108,11 @@ test("Railway never writes without separate consent or creates a second volume",
   check();queue({variables:{}},{variableUpsert:true});
   expect((await call("create-production-setting",{generate:true,key:"SECRET_KEY"})).state).toBe("created");
   expect(JSON.parse(mock.mock.calls[10][1].body).variables.input.skipDeploys).toBe(true);
+  check();queue({domains:{serviceDomains:[],customDomains:[{id:"existing"}]}});
+  expect((await call("create-public-address-accept-charges")).state).toBe("exists");
+  check();queue({domains:{serviceDomains:[],customDomains:[]}},{serviceDomainCreate:{domain:"app.up.railway.app"}});
+  expect((await call("create-public-address-accept-charges")).state).toBe("created");
+  expect(JSON.parse(mock.mock.calls.at(-1)![1].body).variables.input).toEqual({serviceId:"svc",environmentId:"env"});
 });
 test("workspace separates users, hides shared tokens and revokes sessions on logout and deletion",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"launchpad-test-"));

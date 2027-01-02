@@ -138,3 +138,20 @@ test("one-time private import keeps the read token off codeload and rejects cros
   expect(new Uint8Array(await result.arrayBuffer())).toEqual(clean);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+test("Node SQLite requires a persistent target and never sends a release to Vercel",async()=>{
+  enable();
+  const mock=vi.fn();vi.stubGlobal("fetch",mock);
+  const bytes=zip({"package.json":'{"scripts":{"start":"node app.js"},"dependencies":{"sqlite3":"*"}}',"app.js":"require('sqlite3');"+server});
+  const {project,source}=await scan(bytes);
+  expect(project.databases[0].value).toBe("SQLite");
+  expect((await (await launch(bytes,source,"vercel","publish-reviewed-files")).json()).state).toBe("blocked");
+  expect(mock).not.toHaveBeenCalled();
+});
+test("recognizes NestJS and managed storage clients",async()=>{
+  const {project}=await scan(zip({"package.json":JSON.stringify({scripts:{start:"node server.js"},dependencies:{
+    "@nestjs/core":"*","@supabase/supabase-js":"*","firebase":"*","@neondatabase/serverless":"*","redis":"*"
+  }}),"server.js":server}));
+  expect(project.profile.frameworks).toContain("NestJS");
+  expect(project.profile.databases).toEqual(expect.arrayContaining(["Supabase","Firebase","Neon","Redis"]));
+});

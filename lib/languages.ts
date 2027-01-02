@@ -37,13 +37,15 @@ const manifests: [RegExp,string,string][]=[
   [/^pubspec\.yaml$/,"Dart","pubspec.yaml"],[/^Package\.swift$/,"Swift","Package.swift"],
   [/^mix\.exs$/,"Elixir","mix.exs"],[/^CMakeLists\.txt$/,"CMake","CMakeLists.txt"],
 ];
-const python=["Flask","Django","FastAPI","Streamlit"] as const;
+const python=["Flask","Django","FastAPI","Streamlit","Gradio"] as const;
 const frameworks:[RegExp,string][]=[
   [/\b(?:spring-boot|org\.springframework\.boot)\b/i,"Spring Boot"],[/laravel\/framework/i,"Laravel"],
   [/\bgem\s*[( ]?\s*['"]rails['"]/i,"Rails"],[/Microsoft\.NET\.Sdk\.Web/i,"ASP.NET Core"],
   [/\bflutter\s*:/,"Flutter"],[/github\.com\/gin-gonic\/gin/,"Gin"],[/\bactix-web\b/,"Actix Web"]
 ];
 const databases:[RegExp,string][]=[
+  [/\b(?:supabase|supabase_js)\b/i,"Supabase"],[/\b(?:firebase|firebase_admin|firestore)\b/i,"Firebase"],
+  [/\b(?:neon\.tech|neondatabase|neon_postgres)\b/i,"Neon"],
   [/\b(?:sqlite3?|pysqlite|better-sqlite3)\b/i,"SQLite"],
   [/\b(?:postgres(?:ql)?|psycopg[23]?|pgx|npgsql)\b/i,"PostgreSQL"],
   [/\b(?:mysql\w*|pymysql|mariadb)\b/i,"MySQL / MariaDB"],
@@ -93,6 +95,7 @@ export class LanguageScan {
       this.files.add(manifest[2]);
     }
     // Common documentation names share .md with GCC machine descriptions.
+    if(/\.(?:db|sqlite3?)$/i.test(name))this.db.add("SQLite");
     if(/^(readme|changelog|contributing|license|security|code_of_conduct)(?:[.-][a-z-]+)?\.md$/i.test(name))return;
     const languages=lookup(name);
     this.match(languages);
@@ -104,7 +107,7 @@ export class LanguageScan {
     const script=!name.includes(".");
     const source=/\.(pyw?|php|rb|go|java|kt|cs|rs|swift|exs?|dart|fs|scala|pl|jl|r)$/i.test(name);
     if(!manifest && !source && !script)return;
-    const inspect=/\.py$|(?:^|\/)(?:Dockerfile|Procfile|main\.go|main\.rs|requirements\.txt)$/.test(path);
+    const inspect=/\.py$|(?:^|\/)(?:Dockerfile|Procfile|Gemfile|index.php|main\.go|main\.rs|requirements\.txt)$/.test(path);
     const length=Math.min(size,script&&!manifest&&!inspect?160:128*1024,this.remaining);
     if(length<size && (manifest||source||inspect))this.partial=true;
     if(!length && size)return;
@@ -121,7 +124,8 @@ export class LanguageScan {
         const fields=JSON.parse(nodeManifest.toString("utf8"));
         for(const group of [fields?.dependencies,fields?.devDependencies]){
           if(!group||typeof group!=="object")continue;
-          for(const [pkg,label] of Object.entries({next:"Next.js",react:"React",vite:"Vite",vue:"Vue",express:"Express","@angular/core":"Angular",svelte:"Svelte",nuxt:"Nuxt"})){
+          for(const [pattern,label] of databases)if(Object.keys(group).some(key=>pattern.test(key)))this.db.add(label);
+          for(const [pkg,label] of Object.entries({"@nestjs/core":"NestJS",next:"Next.js",react:"React",vite:"Vite",vue:"Vue",express:"Express","@angular/core":"Angular",svelte:"Svelte",nuxt:"Nuxt"})){
             if(Object.hasOwn(group,pkg))this.libs.add(label);
           }
         }

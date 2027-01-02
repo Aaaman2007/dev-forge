@@ -1,3 +1,4 @@
+import {needsStorage} from "../../../lib/workflow";
 import {follow} from "../../../lib/tracking";
 import {recordActivity} from "../../../lib/workspace";
 import {vercelProject} from "../../../lib/vercel-session";
@@ -132,7 +133,7 @@ async function handle(request: Request) {
       if(commit && configured("railway")) response.headers.set("X-Launchpad-Railway",instance().serviceId+"."+instance().environmentId);
       if(directEnabled(request) && vercelProject()) response.headers.set("X-Launchpad-Project",vercelProject()!);
     }
-    if (enabled && renderConfig()) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
+    if (enabled && !needsStorage(project) && renderConfig()) response.headers.set("X-Launchpad-Commit", commit ?? "unknown");
     if (repo && commit && renderConfig()?.owner) {
       const proof=canCreate(project) && scanProof(repo,commit);
       response.headers.set("X-Launchpad-Create",proof || "unsupported");

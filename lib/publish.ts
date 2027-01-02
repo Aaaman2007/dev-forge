@@ -1,3 +1,4 @@
+import {needsStorage} from "./workflow";
 import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
@@ -100,6 +101,7 @@ export async function launch(
   )
     return reply("blocked");
   if (project.status !== "found" || blockers(project).length) return reply("blocked");
+  if(real&&needsStorage(project)&&(mode!=="railway"||request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
   if(real && project.portable){
     if(project.portable.kind==="static" ? mode!=="netlify" : mode!=="railway")return reply("blocked");
     if(project.portable.kind==="container" && (request.headers.get("x-launchpad-container")!=="reviewed" ||

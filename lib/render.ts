@@ -1,3 +1,4 @@
+import {needsStorage} from "./workflow";
 import {selected} from "./vercel-session";
 import { createHash, createHmac } from "node:crypto";
 import type { ProjectResult } from "./project";
@@ -36,7 +37,7 @@ export async function headCommit(repo:string,signal:AbortSignal) {
 }
 
 export function canCreate(project:ProjectResult) {
-  return project.status==="found" && project.root && !project.root.includes("/") &&
+  return !needsStorage(project) && project.status==="found" && project.root && !project.root.includes("/") &&
     project.runtime?.start.status==="Detected" && project.runtime.start.value==="npm start" &&
     !project.issues?.some(issue=>issue.priority==="fix" || issue.code==="publicSecret");
 }

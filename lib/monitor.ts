@@ -1,5 +1,5 @@
 import {vercelProject} from "./vercel-session";
-import { siteId, instance, configured, events, provider, json, railway } from "./hosting";
+import { railwayAddresses,siteId, instance, configured, events, provider, json, railway } from "./hosting";
 import { diagnose } from "./diagnosis";
 import { localBrowser } from "./render";
 import { smoke } from "./publish";
@@ -114,9 +114,16 @@ export async function status(request: Request) {
         return reply(result.deploymentCancel || result.deploymentRollback?.id ? "requested" : "paused");
       }
       phase = d.status;
-      rollback = true;
+      rollback = d.canRollback===true;
       if (/^(https:\/\/)?[a-z0-9-]+\.up\.railway\.app\/?$/.test(d.staticUrl))
         url = "https://" + d.staticUrl.replace(/^https:\/\//, "");
+      if(!url && phase==="SUCCESS"){
+        const service=await railway("query($id:String!){service(id:$id){projectId}}",{id:instance().serviceId},signal).catch(()=>undefined);
+        if(service?.service?.projectId){
+          const addresses=await railwayAddresses(service.service.projectId,signal).catch(()=>undefined);
+          if(addresses?.domains.length===1)url="https://"+addresses.domains[0];
+        }
+      }
       logs = await railway("query($id:String!){buildLogs(deploymentId:$id,limit:60){message}}", { id }, signal)
         .then((r) => events(r.buildLogs.map((row: { message: string }) => row.message)))
         .catch(() => []);

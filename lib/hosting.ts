@@ -188,3 +188,16 @@ export function events(lines: unknown[]) {
   }
   return [...result];
 }
+
+// Scope public addresses to the selected service and environment.
+export async function railwayAddresses(projectId:string,signal:AbortSignal){
+  const result=await railway(`query($projectId:String!,$serviceId:String!,$environmentId:String!){
+    domains(projectId:$projectId,serviceId:$serviceId,environmentId:$environmentId){
+      serviceDomains{domain} customDomains{id}
+    }
+  }`,{projectId,...instance()},signal);
+  const {serviceDomains,customDomains}=result.domains;
+  if(!Array.isArray(serviceDomains)||!Array.isArray(customDomains))throw Error();
+  const domains=serviceDomains.map(item=>item?.domain).filter(name=>typeof name==="string"&&/^[a-z0-9-]+\.up\.railway\.app$/.test(name));
+  return {domains,count:serviceDomains.length+customDomains.length};
+}

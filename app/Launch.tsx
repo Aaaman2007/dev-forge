@@ -1,5 +1,6 @@
 "use client";
 
+import {needsStorage} from "../lib/workflow";
 import { useState, useEffect, useRef } from "react";
 import Settings from "./Settings";
 import SimulationReport from "./SimulationReport";
@@ -171,12 +172,13 @@ export default function Launch({
   const py=project.python;
   const container=project.portable?.kind==="container";
   const site=project.portable?.kind==="static";
-  const sqlite=!!py?.sqlite || container && !!project.profile?.databases.includes("SQLite");
+  const sqlite=needsStorage(project);
   const [reviewed,reviewContainer]=useState(false);
   const privateCheck=!!py && !!(py.settings.length || project.profile?.settings);
   const [storage,confirmStorage]=useState(false);
   const [settings,confirmSettings]=useState(false);
   const approvedSetup=(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
+  if(sqlite){targets={...targets,netlify:""};render=undefined;}
   if(project.portable || sqlite || privateCheck && !targets.vercel)direct=false;
   const available = site?!!targets.netlify:container?!!targets.railway:direct || !!targets.railway || !!targets.netlify;
   const needsBackend = project.databases?.some((d) => d.value) || !!project.environment?.items.length;
@@ -357,6 +359,7 @@ export default function Launch({
               <dd>{project.environment?.items.map((i) => i.name).join(", ") || messages.Unknown[lang]}</dd>
               </>}
             </dl>
+            {!demo&&sqlite&&<p className="mt-2 rounded-lg bg-amber-50 p-3 text-amber-900">{["SQLite stores data in a file. Use a Railway volume and configure the app to write there. A new volume starts empty. Back up your existing data first.","SQLite का डेटा फ़ाइल में है। पहले बैकअप लें। नई Railway डिस्क खाली होगी। ऐप का पथ बदलें।","SQLite file ka backup lo. Naya Railway volume khali hoga. App ka database path wahan set karo."][lang]}</p>}
             {host === "vercel" && <p>{t("detect")}</p>}
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
@@ -396,7 +399,7 @@ export default function Launch({
                   project.portable?<p className="mt-2">{(site?
                     ["Connect an existing Netlify site and recheck this project.","Netlify साइट जोड़कर फिर जाँचें।","Netlify site jod kar recheck karo."]:
                     ["A container ZIP supports download and simulation. To publish, check a GitHub project with a root Dockerfile and matching Railway service.","ZIP पर अभ्यास करें। प्रकाशन के लिए Dockerfile वाला GitHub प्रोजेक्ट और Railway सेवा चाहिए।","ZIP par simulation karo. Real deploy ke liye GitHub Dockerfile aur matching Railway service chahiye."])[lang]}</p>:
-                  py ? <p className="text-slate-600 mt-3">{py.sqlite?
+                  (py || sqlite) ? <p className="text-slate-600 mt-3">{sqlite?
                     ["Real publishing needs the original GitHub project and a matching Railway service with permanent storage. ZIP copies can only be simulated here.","असली प्रकाशन के लिए मूल GitHub प्रोजेक्ट और स्थायी स्टोरेज वाली Railway सेवा चाहिए। ZIP पर केवल अभ्यास होगा।","Real deploy ke liye original GitHub project aur permanent storage wali matching Railway service chahiye. ZIP par sirf simulation."][lang]:
                     ["Connect a compatible Vercel project or a matching Railway GitHub service, then recheck your app.","Vercel प्रोजेक्ट या मिलती Railway GitHub सेवा जोड़कर दोबारा जाँचें।","Vercel project ya matching Railway GitHub service connect karke recheck karo."][lang]}</p> :
                   <a
