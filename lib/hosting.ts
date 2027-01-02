@@ -1,13 +1,17 @@
 import {vercelProject} from "./vercel-session";
 import {bandwidth,renderUsage,railwayUsage} from "./usage";
 import {totals} from "./billing";
-import {credentials,authMode,sessionBinding} from "./vercel-session";
+import {selected,credentials,authMode,sessionBinding} from "./vercel-session";
 import { renderConfig, localBrowser } from "./render";
 import { diagnose } from "./diagnosis";
 
 export type Host = "vercel" | "railway" | "netlify" | "render";
 const valid = (s?: string) => typeof s==="string" && /^[a-zA-Z0-9_-]{1,100}$/.test(s);
 const env = process.env;
+export function siteId(){
+  const s=selected("netlify");
+  return s?s.project:env.LAUNCHPAD_ACCOUNTS!=="1"&&env.LAUNCHPAD_NETLIFY==="1"&&env.NETLIFY_AUTH_TOKEN?env.NETLIFY_SITE_ID:undefined;
+}
 export function configured(host: Host) {
   switch (host) {
     case "vercel":
@@ -20,20 +24,20 @@ export function configured(host: Host) {
     case "railway":
       return (
         !!credentials("railway") &&
-        valid(env.RAILWAY_SERVICE_ID) &&
-        valid(env.RAILWAY_ENVIRONMENT_ID)
+        valid(instance().serviceId) &&
+        valid(instance().environmentId)
       );
     case "netlify":
-      return env.LAUNCHPAD_ACCOUNTS!=="1" && env.LAUNCHPAD_NETLIFY === "1" && !!env.NETLIFY_AUTH_TOKEN && valid(env.NETLIFY_SITE_ID);
+      return valid(siteId());
   }
 }
 
 export function provider(host: Host, path: string, signal: AbortSignal, method = "GET", body?: BodyInit) {
   const [base, key] = {
     vercel: ["https://api.vercel.com", credentials()?.token],
-    netlify: ["https://api.netlify.com/api/v1", env.NETLIFY_AUTH_TOKEN],
+    netlify: ["https://api.netlify.com/api/v1", selected("netlify")?.token??env.NETLIFY_AUTH_TOKEN],
     railway: ["https://backboard.railway.com/graphql/v2", credentials("railway")?.token],
-    render: ["https://api.render.com/v1", env.RENDER_API_KEY],
+    render: ["https://api.render.com/v1", renderConfig()?.key],
   }[host];
   if (!configured(host)) throw Error();
   const url = new URL(base + path);
@@ -62,7 +66,11 @@ export async function railway(query: string, variables: object, signal: AbortSig
   if (r.errors || !r.data) throw Error();
   return r.data;
 }
-export const instance = () => ({ serviceId: env.RAILWAY_SERVICE_ID, environmentId: env.RAILWAY_ENVIRONMENT_ID });
+export function instance(){
+  const session=selected("railway");
+  if(session?.manual)return {serviceId:session.project,environmentId:session.environment};
+  return {serviceId:env.RAILWAY_SERVICE_ID,environmentId:env.RAILWAY_ENVIRONMENT_ID};
+}
 export async function railwayService(signal: AbortSignal) {
   return (
     await railway(
@@ -110,8 +118,8 @@ async function verify(host: Host, signal: AbortSignal, includeUsage=true) {
       };
     }
     case "netlify": {
-      const site = await json(await provider(host, "/sites/" + env.NETLIFY_SITE_ID, signal));
-      if (site.id !== env.NETLIFY_SITE_ID) throw Error();
+      const site = await json(await provider(host, "/sites/" + siteId(), signal));
+      if (site.id !== siteId()) throw Error();
       const usage=valid(site.account_id)?await provider(host,"/accounts/"+site.account_id+"/bandwidth",signal).then(json).then(bandwidth).catch(()=>undefined):undefined;
       return {
         usage, account: label(site.account_slug ?? site.account_id),
@@ -122,12 +130,12 @@ async function verify(host: Host, signal: AbortSignal, includeUsage=true) {
     case "railway": {
       const service = await railwayService(signal);
       if (!service?.serviceName) throw Error();
-      const usage=await railway("query($id:String!){service(id:$id){projectId}}",{id:env.RAILWAY_SERVICE_ID},signal).then(async r=>{
+      const usage=await railway("query($id:String!){service(id:$id){projectId}}",{id:instance().serviceId},signal).then(async r=>{
         if(!valid(r.service?.projectId))return;
         const data=await railway("query($id:String!){usage(projectId:$id,measurements:[CPU_USAGE,MEMORY_USAGE_GB]){measurement value}}",{id:r.service.projectId},signal);
         return railwayUsage(data.usage);
       }).catch(()=>undefined);
-      return { usage,account: label(env.RAILWAY_SERVICE_ID), target: label(service.serviceName) };
+      return { usage,account: label(instance().serviceId), target: label(service.serviceName) };
     }
   }
 }
@@ -161,7 +169,7 @@ export async function connections(req: Request) {
         }
       }),
     ),
-    { headers: { "Cache-Control": "no-store","X-Launchpad-Auth":authMode(req),"X-Launchpad-Railway-Auth":authMode(req,"railway") } },
+    { headers: { "Cache-Control": "no-store","X-Launchpad-Sessions":hosts.filter(host=>sessionBinding(host)).join(","),"X-Launchpad-Auth":authMode(req),"X-Launchpad-Netlify-Auth":authMode(req,"netlify"),"X-Launchpad-Railway-Auth":authMode(req,"railway") } },
   );
 }
 

@@ -29,10 +29,10 @@ const flow={
 
 } as const;
 
-type Targets=Record<"railwayAccount"|"account"|"vercel"|"railway"|"netlify",string>;
+type Targets=Record<"netlifyAccount"|"railwayAccount"|"account"|"vercel"|"railway"|"netlify",string>;
 function targets(response?:Response):Targets{
   const get=(key:string)=>response?.headers.get("x-launchpad-"+key)??"";
-  return {railwayAccount:get("railway-account"),account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
+  return {netlifyAccount:get("netlify-account"),railwayAccount:get("railway-account"),account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
 }
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];

@@ -2,7 +2,7 @@ import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
-import { configured, provider, instance, railway, railwayService, json } from "./hosting";
+import { siteId, configured, provider, instance, railway, railwayService, json } from "./hosting";
 import { fromBufferPromise } from "yauzl";
 import { randomUUID } from "node:crypto";
 import type { ProjectResult } from "./project";
@@ -68,7 +68,7 @@ export async function launch(
   commit?: string,
 ) {
   const mode = request.headers.get("x-launchpad-launch");
-  if((mode==="vercel"||mode==="railway") && (request.headers.get("x-launchpad-account")??"")!==sessionBinding(mode))return reply("blocked");
+  if((mode==="vercel"||mode==="railway"||mode==="netlify") && (request.headers.get("x-launchpad-account")??"")!==sessionBinding(mode))return reply("blocked");
   const real = mode !== "simulate";
   const building = (id: string, name?: string) =>
     reply(
@@ -78,7 +78,7 @@ export async function launch(
         : { id },
     );
   const target = request.headers.get("x-launchpad-target");
-  const env = process.env;
+
   if (
     real &&
     ((mode !== "vercel" && mode !== "netlify" && mode !== "railway") ||
@@ -100,7 +100,7 @@ export async function launch(
   }
   if (mode === "railway") {
     const repo = request.headers.get("x-launchpad-github");
-    if (!repo || !commit || target !== env.RAILWAY_SERVICE_ID + "." + env.RAILWAY_ENVIRONMENT_ID)
+    if (!repo || !commit || target !== instance().serviceId + "." + instance().environmentId)
       return reply("blocked");
     try {
       const service = await railwayService(signal);
@@ -147,7 +147,7 @@ export async function launch(
   if (!real) return reply("simulated", { count: String(files.length) });
   try {
     if (mode === "netlify") {
-      if (target !== env.NETLIFY_SITE_ID) return reply("blocked");
+      if (target !== siteId()) return reply("blocked");
       const roots = project.portable?.kind==="static"?[""]:["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
       if (roots.length !== 1) return reply("staticOnly");
       const assets = Object.create(null);

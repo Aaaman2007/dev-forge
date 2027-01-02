@@ -136,7 +136,7 @@ type State =
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
   demo:boolean;
-  targets: Record<Direct|"account"|"railwayAccount", string>;
+  targets: Record<Direct|"netlifyAccount"|"account"|"railwayAccount", string>;
   fixed: boolean;
   ai: boolean;
   reset: () => void;
@@ -272,6 +272,7 @@ export default function Launch({
         "x-launchpad-source": source,
         "x-launchpad-launch": real ? host : "simulate",
       };
+      if(real && host==="netlify" && targets.netlifyAccount)headers["x-launchpad-account"]=targets.netlifyAccount;
       if(real && host==="railway" && targets.railwayAccount)headers["x-launchpad-account"]=targets.railwayAccount;
       if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
@@ -286,7 +287,7 @@ export default function Launch({
       const data = await r.json();
       if (!real && r.ok && data.state === "simulated" && /^[1-9]\d{0,3}$/.test(data.count) && Number(data.count)<=1000) {
         setCount(Number(data.count));
-        setState(failure?"sample":"simulated");
+        setState(failure?"sample":"simulated");setFailure(false);
       }
       else if (real && data.state === "building" && data.id) {
         setJob(data.id);
@@ -372,7 +373,7 @@ export default function Launch({
                       }}
                     >
                       {direct && <option value="vercel">Vercel</option>}
-                      {targets.netlify && <option value="netlify">Netlify · dist / build / out</option>}
+                      {targets.netlify && <option value="netlify">Netlify · HTML</option>}
                       {!site && targets.railway && <option value="railway">Railway · GitHub</option>}
                     </select>
                   </label>
@@ -434,14 +435,16 @@ export default function Launch({
                     {t("consent")}
                   </label>
                 ) : (
-                  <label className="mt-3 flex items-center gap-2">
+                  <details className="mt-3 text-slate-600" onToggle={e=>{if(!e.currentTarget.open)setFailure(false);}}>
+                    <summary>{["Practice only · try a sample error","सिर्फ़ अभ्यास · गलती का उदाहरण","Sirf practice · sample error"][lang]}</summary>
+                    <label className="mt-2 flex items-center gap-2">
                     <input type="checkbox" checked={failure} onChange={(e) => setFailure(e.target.checked)} />
                     {t("test")}
-                  </label>
+                    </label></details>
                 )}
                 {!real && <p className="mt-2 text-slate-600">{["Checks and packages files only. No installation, build or publishing.","सिर्फ़ फ़ाइलें जाँची और पैक की जाएँगी। इंस्टॉल, बिल्ड या प्रकाशन नहीं होगा।","Sirf files check aur pack hongi. Install, build ya publish nahi hoga."][lang]}</p>}
                 <button className={button} disabled={real && (!approved||!approvedSetup)} onClick={submit}>
-                  {t(real ? "publish" : "simulate")}
+                  {!real&&failure? t("test"):t(real ? "publish" : "simulate")}
                 </button>
               </>
             ) : (
@@ -496,7 +499,7 @@ export default function Launch({
                   <h3 className="font-semibold">{["Built-in preview · local only","स्थानीय नमूना","Local sample preview"][lang]}</h3>
                   <iframe title="Campus café" sandbox="" srcDoc={samplePage} className="mt-2 h-72 w-full rounded-xl border border-slate-200"/>
                 </div>}
-                {state === "sample" && <p>{remedies.port[lang]}</p>}
+
                 {state === "verified" && <Live lang={lang} url={url} />}
                 {["unverified", "paused"].includes(state) && (
                   <button className={button} onClick={() => setState("building")}>

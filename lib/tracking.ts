@@ -12,7 +12,7 @@ export function follow(req:Request,host:string,id:string,label:string){
   if(watchers.has(key))return;
   const headers=new Headers({"x-launchpad-provider":host,"x-launchpad-id":id});
   for(const name of ["origin","host","sec-fetch-site"])headers.set(name,req.headers.get(name)??"");
-  headers.set("cookie",(req.headers.get("cookie")??"").split(";").map(k=>k.trim()).filter(k=>/^lp_(workspace|railway|host)=[a-f0-9]{64}$/.test(k)).join("; "));
+  headers.set("cookie",(req.headers.get("cookie")??"").split(";").map(k=>k.trim()).filter(k=>/^lp_(workspace|railway|host|netlify)=[a-f0-9]{64}$/.test(k)).join("; "));
   watch(key,owner,host,id,new Request(new URL("/api/launch",req.url),{headers,method:"POST"}));
 }
 function watch(key:string,owner:number,host:string,id:string,req:Request){

@@ -61,7 +61,7 @@ function reply(state:string,extra:object={},status=200){
 }
 function cookies(res:Response,value:string){
   res.headers.append("Set-Cookie","lp_workspace="+value+"; HttpOnly; Path=/api; SameSite=Lax; Max-Age="+(value?maxAge:0));
-  for(const key of ["lp_host","lp_railway","lp_state"])res.headers.append("Set-Cookie",key+"=; HttpOnly; Path=/api; SameSite=Lax; Max-Age=0");
+  for(const key of ["lp_host","lp_railway","lp_netlify","lp_render","lp_state","lp_pick"])res.headers.append("Set-Cookie",key+"=; HttpOnly; Path=/api; SameSite=Lax; Max-Age=0");
   return res;
 }
 export async function workspace(req:Request){

@@ -1,5 +1,5 @@
 import {vercelProject} from "./vercel-session";
-import { configured, events, provider, json, railway } from "./hosting";
+import { siteId, instance, configured, events, provider, json, railway } from "./hosting";
 import { diagnose } from "./diagnosis";
 import { localBrowser } from "./render";
 import { smoke } from "./publish";
@@ -52,7 +52,7 @@ export async function status(request: Request) {
   )
     return reply("blocked");
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
-  const env = process.env;
+
   let phase = "",
     url = "",
     reason = "",
@@ -81,7 +81,7 @@ export async function status(request: Request) {
         logs = await vercelLogs(id, AbortSignal.any([signal, AbortSignal.timeout(3500)])).catch(() => []);
     } else if (host === "netlify") {
       const d = await json(await provider(host, "/deploys/" + id, signal));
-      if (d.id !== id || d.site_id !== env.NETLIFY_SITE_ID) return reply("blocked");
+      if (d.id !== id || d.site_id !== siteId()) return reply("blocked");
       if (action !== "status") {
         if (action === "rollback" && d.state !== "ready") return reply("blocked");
         const path =
@@ -100,7 +100,7 @@ export async function status(request: Request) {
         { id },
         signal,
       );
-      if (d.id !== id || d.serviceId !== env.RAILWAY_SERVICE_ID || d.environmentId !== env.RAILWAY_ENVIRONMENT_ID)
+      if (d.id !== id || d.serviceId !== instance().serviceId || d.environmentId !== instance().environmentId)
         return reply("blocked");
       if (action !== "status") {
         if (action === "rollback" && !d.canRollback) return reply("blocked");
