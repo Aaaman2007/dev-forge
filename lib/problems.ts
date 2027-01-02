@@ -1,6 +1,6 @@
 export const problems = {
   repoLink: ["Paste a link like https://github.com/owner/project without a branch or file name.", "https://github.com/owner/project जैसा लिंक दें। शाखा या फ़ाइल का नाम हटाएँ।", "https://github.com/owner/project jaisa link daalo. Branch ya file ka naam hatao."],
-  repoMissing: ["Check the link. Private or empty projects can’t be imported. You can upload a ZIP instead.", "लिंक जाँचें। निजी या खाली प्रोजेक्ट नहीं पढ़ सकते। आप ZIP अपलोड कर सकते हैं।", "Link check karo. Private ya khaali project import nahi hoga. ZIP upload kar sakte ho."],
+  repoMissing: ["Check the link, repository contents and read access. For a private repository, use a read token or ZIP.", "लिंक और पढ़ने की अनुमति जाँचें। निजी प्रोजेक्ट के लिए टोकन या ZIP दें।", "Link aur access check karo. Private repo ke liye read token ya ZIP do."],
   repoLimit: ["GitHub limited access. Try later or upload a ZIP.", "GitHub ने पहुँच सीमित की है। बाद में कोशिश करें या ZIP दें।", "GitHub ki limit aa gayi. Baad mein try karo ya ZIP do."],
   repoUnavailable: ["Couldn’t download from GitHub. Try again or upload a ZIP.", "GitHub से डाउनलोड नहीं हुआ। फिर कोशिश करें या ZIP दें।", "GitHub se download nahi hua. Phir try karo ya ZIP do."],
   missing: ["We couldn’t identify this app. Include its source files and build settings.", "ऐप की पहचान नहीं हुई। सोर्स फ़ाइलें और बिल्ड सेटिंग्स शामिल करें।", "App pehchaan nahi aayi. Source files aur build settings include karo."],

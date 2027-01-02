@@ -27,6 +27,7 @@ function database(){
     CREATE TABLE IF NOT EXISTS linked(provider TEXT,subject TEXT UNIQUE,owner INTEGER REFERENCES member(id) ON DELETE CASCADE,PRIMARY KEY(provider,owner));
     CREATE TABLE IF NOT EXISTS challenge(state TEXT PRIMARY KEY,browser TEXT,provider TEXT,verifier TEXT,session TEXT,expires INTEGER);
     CREATE TABLE IF NOT EXISTS login(key TEXT PRIMARY KEY,owner INTEGER REFERENCES member(id) ON DELETE CASCADE,expires INTEGER);
+    CREATE TABLE IF NOT EXISTS fresh_identity(session TEXT PRIMARY KEY REFERENCES login(key) ON DELETE CASCADE,expires INTEGER);
     CREATE TABLE IF NOT EXISTS release(owner INTEGER REFERENCES member(id) ON DELETE CASCADE,provider TEXT,job TEXT,label TEXT,created INTEGER,state TEXT,url TEXT,PRIMARY KEY(owner,provider,job));
     CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY,owner INTEGER REFERENCES member(id) ON DELETE CASCADE,created INTEGER,kind TEXT,label TEXT);
     CREATE INDEX IF NOT EXISTS owner_items ON activity(owner,id);`);
@@ -75,6 +76,8 @@ export async function workspace(req:Request){
     const provider=req.headers.get("x-launchpad-provider")??"";
     if(action==="unlink"&&user){
       database().prepare("DELETE FROM linked WHERE owner=? AND provider=?").run(user.id,provider);
+      database().prepare("DELETE FROM login WHERE owner=? AND key<>?").run(user.id,workspaceKey(req));
+      database().prepare("DELETE FROM fresh_identity WHERE session=?").run(workspaceKey(req));
       return reply("ok");
     }
     const api=identity(provider,host);
@@ -86,12 +89,13 @@ export async function workspace(req:Request){
     res.headers.append("Set-Cookie","lp_sign="+browser+"; HttpOnly; Path=/api/workspace/social; SameSite=Lax; Max-Age=300");
     return res;
   }
-  if(action==="current")return user?reply("active",{providers,linked:database().prepare("SELECT provider FROM linked WHERE owner=?").all(user.id).map(row=>row.provider),name:user.name,runs:database().prepare("SELECT provider,job,label,created,state,url FROM release WHERE owner=? ORDER BY created DESC LIMIT 20").all(user.id),items:database().prepare("SELECT created,kind,label FROM activity WHERE owner=? ORDER BY id DESC LIMIT 30").all(user.id)}):reply("guest",{providers});
+  const fresh=()=>!!database().prepare("SELECT 1 FROM fresh_identity WHERE session=? AND expires>?").get(workspaceKey(req),Date.now());
+  if(action==="current")return user?reply("active",{providers,canReset:fresh(),linked:database().prepare("SELECT provider FROM linked WHERE owner=?").all(user.id).map(row=>row.provider),name:user.name,runs:database().prepare("SELECT provider,job,label,created,state,url FROM release WHERE owner=? ORDER BY created DESC LIMIT 20").all(user.id),items:database().prepare("SELECT created,kind,label FROM activity WHERE owner=? ORDER BY id DESC LIMIT 30").all(user.id)}):reply("guest",{providers});
   if(action==="logout"){
     database().prepare("DELETE FROM login WHERE key=?").run(workspaceKey(req));
     return cookies(reply("guest"),"");
   }
-  if(!["register","login","delete"].includes(action)||req.headers.get("content-type")!=="application/json"||
+  if(!["register","login","delete","reset"].includes(action)||req.headers.get("content-type")!=="application/json"||
     !/^[1-9]\d{0,3}$/.test(req.headers.get("content-length")??"")||Number(req.headers.get("content-length"))>1024)return reply("invalid",{},400);
   if(!attempt(Date.now())||active>=2)return reply("limit",{},429);
   active++;
@@ -100,6 +104,18 @@ export async function workspace(req:Request){
     if(typeof name!=="string"||!/^[-a-z0-9_]{3,32}$/.test(name)||typeof password!=="string"||password.length<12||password.length>128)return reply("invalid",{},400);
     const db=database();
     const row=db.prepare("SELECT id,salt,proof FROM member WHERE name=?").get(name) as {id:number;salt:string;proof:Uint8Array}|undefined;
+    if(action==="reset"){
+      if(!user||user.id!==row?.id||!fresh())return reply("denied",{},403);
+      const salt=token(),key=await proof(password,salt);
+      db.exec("BEGIN IMMEDIATE");
+      try{
+        if(member(req)?.id!==user.id||!fresh())throw Error();
+        db.prepare("UPDATE member SET proof=?,salt=? WHERE id=?").run(key,salt,user.id);
+        db.prepare("DELETE FROM login WHERE owner=?").run(user.id);
+        db.exec("COMMIT");
+      }catch{db.exec("ROLLBACK");throw Error();}
+      return cookies(reply("guest"),"");
+    }
     const salt=row?.salt??token();
     const key=await proof(password,salt);
     if(action==="register"){
@@ -114,6 +130,7 @@ export async function workspace(req:Request){
     const sid=token();
     db.prepare("DELETE FROM login WHERE expires<=? OR key=?").run(Date.now(),workspaceKey(req));
     db.prepare("INSERT INTO login(key,owner,expires) SELECT ?,id,? FROM member WHERE name=? AND salt=?").run(hash(sid),Date.now()+1000*maxAge,name,salt);
+    if(!member(new Request(req.url,{headers:{cookie:"lp_workspace="+sid}})))return reply("denied",{},403);
     const newRequest=new Request(req.url,{headers:{cookie:"lp_workspace="+sid}});
     recordActivity(newRequest,action==="login"?"login":"register","Launchpad");
     return cookies(reply("active",{name}),sid);
@@ -158,7 +175,13 @@ export async function socialCallback(req:Request){
     const sid=token();
     const result=db.prepare("INSERT INTO login SELECT ?,owner,? FROM linked WHERE subject=? AND provider=?").run(hash(sid),Date.now()+1000*maxAge,subject,item.provider);
     if(!result.changes)return back();
+    db.prepare("INSERT INTO fresh_identity VALUES(?,?)").run(hash(sid),Date.now()+300000);
     recordActivity(new Request(req.url,{headers:{cookie:"lp_workspace="+sid}}),"login",item.provider);
     return cookies(back(true),sid);
   }catch{return back();}
+}
+
+export function ownsRun(req:Request,host:string,job:string){
+  const owner=member(req);
+  return !!owner&&!!database().prepare("SELECT 1 FROM release WHERE owner=? AND provider=? AND job=?").get(owner.id,host,job);
 }

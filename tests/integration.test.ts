@@ -6,7 +6,7 @@ import {strToU8,zipSync,unzipSync,strFromU8} from "fflate";
 import {POST as upload} from "../app/api/upload/route";
 import {POST as settings} from "../app/api/settings/route";
 import {POST as railway} from "../app/api/railway/setup/route";
-import {socialCallback,member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
+import {ownsRun,socialCallback,member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
 import {validateZip} from "../lib/zip";
 import {configured} from "../lib/hosting";
 
@@ -126,6 +126,9 @@ test("workspace separates users, hides shared tokens and revokes sessions on log
     const session=req({}, {},a);
     recordActivity(session,"scan","repo-one");
     saveRun(session,"vercel","dpl_x","repo-one");
+    expect(ownsRun(session,"vercel","dpl_x")).toBe(true);
+    expect(ownsRun(req({},{},b),"vercel","dpl_x")).toBe(false);
+    expect((await access("reset","alpha",a)).status).toBe(403);
     updateRun(session,"vercel","dpl_x","verified","https://site.vercel.app");
     expect((await (await access("current","",a)).json()).runs[0].state).toBe("verified");
     expect(await (await access("current","",b)).text()).not.toContain("repo-one");
@@ -165,7 +168,12 @@ test.each(["github","google"])("single use %s login is bound to the linked accou
     const login=await socialCallback(await begin(""));
     const sid=login.headers.getSetCookie().find(c=>c.startsWith("lp_workspace"))!;
     expect(member(req({}, {},sid))?.name).toBe("alpha");
-    await workspace(req({action:"unlink",provider},{},sid));
+    const password="fresh-test-only-fixture";
+    expect((await workspace(req({action:"reset"},{name:"alpha",password},sid))).status).toBe(200);
+    expect(member(req({},{},sid))).toBeUndefined();
+    const newSession=await workspace(req({action:"login"},{name:"alpha",password}));
+    expect(newSession.status).toBe(200);
+    await workspace(req({action:"unlink",provider},{},newSession.headers.get("set-cookie")!.split(";")[0]));
     expect((await socialCallback(await begin(""))).headers.get("location")).toContain("failed");
   }finally{rmSync(dir,{recursive:true,force:true});}
 },15000);

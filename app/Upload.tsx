@@ -173,6 +173,16 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
             setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
   }
+  useEffect(()=>{
+    const reopen=(event:Event)=>{
+      const url="https://github.com/"+(event as CustomEvent).detail;
+      if(busy||!repositoryId(url)||project&&!confirm(["Leave this check and reopen a saved project? Download any changes first.","यह जाँच छोड़ें? पहले बदलाव डाउनलोड करें।","Project badlein? Changes pehle download karo."][lang]))return;
+      if(secret.current)secret.current.value="";
+      reset();setLive(false);setFile(undefined);setGithub(true);setLink(url);
+    };
+    window.addEventListener("launchpad-reopen",reopen);
+    return ()=>window.removeEventListener("launchpad-reopen",reopen);
+  });
   function showReview(cause?:Cause) {
     diagnose(cause);
     setExpanded(true);
