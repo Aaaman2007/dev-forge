@@ -8,7 +8,7 @@ import {sensitiveLabel} from "./privacy";
 // Never turn arbitrary imports into packages or echo existing file contents.
 const entries=/^(?:.*\/)?(app|main|server|index)\.py$/;
 const packages:Record<string,string>={dotenv:"python-dotenv",requests:"requests",sqlalchemy:"SQLAlchemy",
-  flask_sqlalchemy:"Flask-SQLAlchemy",flask_login:"Flask-Login",flask_cors:"Flask-Cors",pydantic:"pydantic",pymongo:"pymongo"};
+  flask_sqlalchemy:"Flask-SQLAlchemy",flask_login:"Flask-Login",flask_cors:"Flask-Cors",pydantic:"pydantic",pymongo:"pymongo",redis:"redis",supabase:"supabase",firebase_admin:"firebase-admin",asyncpg:"asyncpg",psycopg:"psycopg"};
 const normalize=(s:string)=>s.toLowerCase().replace(/[-_.]+/g,"-");
 export type PythonPlan={
   framework:"Flask"|"FastAPI";
@@ -50,7 +50,7 @@ export function pythonProject(profile:Profile,files:Set<string>,buffers:Map<stri
     for(const m of text.matchAll(/^[ \t]*(?:from|import)[ \t]+(\w+)/gm)){
       if(Object.hasOwn(packages,m[1])&&!files.has(prefix+m[1]+".py")&&!files.has(prefix+m[1]+"/__init__.py"))required.add(packages[m[1]]);
     }
-    for(const m of text.matchAll(/\bos\.(?:getenv\(|environ(?:\.get\(|\[))\s*["'](DATABASE|DATABASE_URL|SECRET_KEY|COOKIE_SECURE|FLASK_DEBUG|REDIS_URL|API_KEY)["']/g))settings.add(m[1]);
+    for(const m of text.matchAll(/\bos\.(?:getenv\(|environ(?:\.get\(|\[))\s*["'](DATABASE|DATABASE_URL|SECRET_KEY|COOKIE_SECURE|FLASK_DEBUG|REDIS_URL|API_KEY|MONGODB_URI|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|MYSQL_URL|OPENAI_API_KEY)["']/g))settings.add(m[1]);
   }
   const req=prefix+"requirements.txt", proc=prefix+"Procfile";
   const get=(name:string)=>buffers.get(name)?.toString("utf8")??"";
@@ -79,7 +79,8 @@ export function pythonProject(profile:Profile,files:Set<string>,buffers:Map<stri
   }
   if(missing.length&&!unsafeList)offer("pythonDeps","requirements.txt",missing.join("\n")+"\n",contents+(contents&&!contents.endsWith("\n")?"\n":""));
   if(missingStart)offer("pythonStart","Procfile","web: "+start+"\n");
-  if(badStart&&/^web: (?:python(?:3)? (?:app|main|server|index)\.py|flask run)$/.test(command)){
+  const simpleServer=new RegExp("^web: "+server+" "+entry+(flask?" --bind (?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0):":" --host (?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0) --port ")+"[0-9]{1,5}$");
+  if(badStart&&(/^web: (?:python(?:3)? (?:app|main|server|index)\.py|flask run)$/.test(command)||simpleServer.test(command))){
     offer("pythonStart","Procfile","web: "+start+"\n");
     fixes[fixes.length-1].before=command;
   }

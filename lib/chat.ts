@@ -46,7 +46,7 @@ export function topicFor(text:string): Topic {
   if (/first|pehl|pahl|पहले/.test(s)) return "first";
   if (/next|then|aage|ab kya|अगला|अब क्या/.test(s)) return "next";
   if (/fix|repair|apply|download|ठीक|बदलाव/.test(s)) return "fix";
-  if (/deploy|live|publish|online|link|hosting|ऑनलाइन|लाइव|लिंक/.test(s)) return "live";
+  if (/railway|vercel|render|netlify|provider|deploy|live|publish|online|link|hosting|ऑनलाइन|लाइव|लिंक/.test(s)) return "live";
   if (/wrong|problem|error|working|issue|nahi|दिक्कत|समस्या|नहीं/.test(s)) return "first";
   return "help";
 }
@@ -76,6 +76,7 @@ export function respond(project:ProjectResult | undefined, turn:Turn, lang:Langu
   }
   if(project?.python && !["zip","github","privacy","cost"].includes(topic)){
     const py=project.python;
+    if(topic==="live"&&py.sqlite)return select("Run a simulation first. SQLite needs permanent storage. Connect a matching Railway service, refresh destinations and point the database file at its volume. Back up existing data first.","पहले अभ्यास करें। SQLite के लिए स्थायी स्टोरेज चाहिए। पहले बैकअप लें। Railway सेवा जोड़ें और डेटाबेस पथ उसकी डिस्क पर रखें।","Pehle simulation karo. SQLite ka backup lo. Matching Railway service connect karo aur database file volume par rakho.");
     if(topic==="db")return [project.profile!.databases.join(", ")||select("Unknown","पता नहीं","Unknown"),guidance(project.profile!,lang).storage].filter(Boolean).join(" ");
     if(topic==="env")return py.settings.join(", ")||select("Check your private settings.","निजी सेटिंग्स जाँचें।","Private settings check karo.");
     if(topic==="start"||topic==="port")return py.start;

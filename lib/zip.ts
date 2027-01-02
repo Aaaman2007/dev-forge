@@ -1,4 +1,4 @@
-import {exposed} from "./privacy";
+import {exposed,sensitiveLabel} from "./privacy";
 import type { Approval } from "./repairs";
 import { problems, type Problem } from "./problems";
 import { ProjectDetector } from "./project";
@@ -30,6 +30,7 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
   const names = new Set<string>();
   const filePaths = new Set<string>();
   const parents = new Set<string>();
+  const folders=new Set<string>();
   let sensitive=false;
   let files = 0, total = 0, actual = 0;
   try {
@@ -51,6 +52,9 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
       if (!directory) {
         if (parents.has(key)) throw new UploadError("duplicate");
         filePaths.add(key);
+        const folder=entry.fileName.split("/").slice(0,-1).join("/");
+        if(/\/(?:package\.json|requirements\.txt|pyproject\.toml|go\.mod|Cargo\.toml|pom\.xml|Dockerfile|app\.py|main\.py|index\.html)$/.test(entry.fileName)
+          && /^[a-zA-Z0-9_-][a-zA-Z0-9._/-]{0,127}$/.test(folder)&&!sensitiveLabel(folder)&&!/(^|\/)(?:node_modules|vendor|tests?|\.[^/]*|__MACOSX)(\/|$)/i.test(folder))folders.add(folder);
       }
       const kind = (entry.externalFileAttributes >>> 16) & 0xf000;
       if ((kind && kind !== (directory ? 0x4000 : 0x8000)) || (entry.externalFileAttributes & 0x400)) {
@@ -94,6 +98,11 @@ export async function validateZip(bytes: Buffer, signal: AbortSignal, approval?:
     if (!files) throw new UploadError("empty");
     signal.throwIfAborted();
     const result=project.result(approval);
+    if(!sensitive&&result.profile?.mixed){
+      const candidates=[...folders].filter(dir=>![...folders].some(child=>child.startsWith(dir+"/")&&!child.startsWith(dir+"/public/")&&!child.startsWith(dir+"/templates/")));
+      const apps=candidates.filter(dir=>!/(^|\/)(?:public|templates|dist|build|out|static)$/i.test(dir)).sort();
+      if(apps.length)result.folders=apps.slice(0,16);
+    }
     if(sensitive){
       result.sensitive=true;
       result.fixes=[];

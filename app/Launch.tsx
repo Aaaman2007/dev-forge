@@ -1,6 +1,8 @@
 "use client";
 
+import {needsStorage} from "../lib/workflow";
 import { useState, useEffect, useRef } from "react";
+import RailwayCheck from "./RailwayCheck";
 import Settings from "./Settings";
 import SimulationReport from "./SimulationReport";
 import Preflight from "./Preflight";
@@ -32,6 +34,7 @@ const labels = {
     "अभ्यास पूरा हुआ। कोड नहीं चला, ऐप प्रकाशित नहीं हुआ और लिंक नहीं बना।",
     "Simulation complete. Code nahi chala, kuch publish nahi hua aur live link nahi bana.",
   ],
+  duplicate:["A matching release was requested in the last minute. Check its status before trying again.","पिछले मिनट में यही अनुरोध मिला। पहले स्थिति जाँचें।","Pichhle minute mein yahi request aayi thi. Pehle status dekho."],
   sample: ["Simulated failure", "अभ्यास में त्रुटि", "Simulated failure"],
   back: ["Back", "वापस", "Wapas"],
   auto: ["Automatic detection", "अपने आप पहचान", "Auto detect"],
@@ -122,6 +125,7 @@ type State =
   | "prepare"
   | "building"
   | "simulated"
+  | "duplicate"
   | "sample"
   | "verified"
   | "failed"
@@ -135,8 +139,9 @@ type State =
   | "unverified";
 type Direct = "vercel" | "netlify" | "railway";
 type Props = {
+  note:(message:string)=>void;refresh:()=>void;refreshing:boolean;
   demo:boolean;
-  targets: Record<Direct|"account"|"railwayAccount", string>;
+  targets: Record<Direct|"netlifyAccount"|"account"|"railwayAccount", string>;
   fixed: boolean;
   ai: boolean;
   reset: () => void;
@@ -149,6 +154,7 @@ type Props = {
   review: (cause?:Cause) => void;
 };
 export default function Launch({
+  note,refresh,refreshing,
   demo,
   targets,
   fixed,
@@ -169,12 +175,17 @@ export default function Launch({
   const py=project.python;
   const container=project.portable?.kind==="container";
   const site=project.portable?.kind==="static";
-  const sqlite=!!py?.sqlite || container && !!project.profile?.databases.includes("SQLite");
+  const sqlite=needsStorage(project);
   const [reviewed,reviewContainer]=useState(false);
   const privateCheck=!!py && !!(py.settings.length || project.profile?.settings);
   const [storage,confirmStorage]=useState(false);
   const [settings,confirmSettings]=useState(false);
-  const approvedSetup=(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
+  const checkRequired=py?.framework==="Flask"&&py.sqlite&&py.settings.includes("DATABASE");
+  const [revision,bump]=useState(0);
+  const binding=JSON.stringify([targets.railway,targets.railwayAccount,typeof file==="string"?file:"",revision]);
+  const [verified,verify]=useState("");
+  const approvedSetup=(!checkRequired||verified===binding)&&(!container||reviewed)&&(!sqlite||storage)&&(!privateCheck||settings);
+  if(sqlite){targets={...targets,netlify:""};render=undefined;}
   if(project.portable || sqlite || privateCheck && !targets.vercel)direct=false;
   const available = site?!!targets.netlify:container?!!targets.railway:direct || !!targets.railway || !!targets.netlify;
   const needsBackend = project.databases?.some((d) => d.value) || !!project.environment?.items.length;
@@ -213,6 +224,12 @@ export default function Launch({
     "mt-3 w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-600";
   const issues = (project.fixes ?? []).map((f) => f.id);
   const [count,setCount]=useState(0);
+  useEffect(()=>{
+    if(state==="deploy"||state==="preview")note("");
+    else note((real?names[host]:labels.simulation[lang])+" · "+labels[state][lang]+
+      (real&&state==="failed"?" "+remedies[cause][lang].replaceAll("Render",names[host]):""));
+    return ()=>note("");
+  },[note,real,host,state,lang,cause]);
   const running = ["prepare", "building"].includes(state);
   useEffect(() => {
     if (state !== "building") return;
@@ -272,6 +289,7 @@ export default function Launch({
         "x-launchpad-source": source,
         "x-launchpad-launch": real ? host : "simulate",
       };
+      if(real && host==="netlify" && targets.netlifyAccount)headers["x-launchpad-account"]=targets.netlifyAccount;
       if(real && host==="railway" && targets.railwayAccount)headers["x-launchpad-account"]=targets.railwayAccount;
       if(real && host==="vercel" && targets.account) headers["x-launchpad-account"]=targets.account;
       if (real && targets[host]) headers["x-launchpad-target"] = targets[host];
@@ -286,14 +304,14 @@ export default function Launch({
       const data = await r.json();
       if (!real && r.ok && data.state === "simulated" && /^[1-9]\d{0,3}$/.test(data.count) && Number(data.count)<=1000) {
         setCount(Number(data.count));
-        setState(failure?"sample":"simulated");
+        setState(failure?"sample":"simulated");setFailure(false);
       }
       else if (real && data.state === "building" && data.id) {
         setJob(data.id);
         setDestination(data.name ?? "");
         setState("building");
       } else if (
-        ["staticOnly", "blocked", "settings", "packageError", "rejected", "uncertain"].includes(data.state)
+        ["duplicate", "staticOnly", "blocked", "settings", "packageError", "rejected", "uncertain"].includes(data.state)
       )
         setState(data.state);
       else setState(real ? "uncertain" : "blocked");
@@ -354,10 +372,15 @@ export default function Launch({
               <dd>{project.environment?.items.map((i) => i.name).join(", ") || messages.Unknown[lang]}</dd>
               </>}
             </dl>
+            {!demo&&sqlite&&<p className="mt-2 rounded-lg bg-amber-50 p-3 text-amber-900">{["SQLite stores data in a file. Use a Railway volume and configure the app to write there. A new volume starts empty. Back up your existing data first.","SQLite का डेटा फ़ाइल में है। पहले बैकअप लें। नई Railway डिस्क खाली होगी। ऐप का पथ बदलें।","SQLite file ka backup lo. Naya Railway volume khali hoga. App ka database path wahan set karo."][lang]}</p>}
             {host === "vercel" && <p>{t("detect")}</p>}
             <p className="mt-2">{t("warnings")}</p>
             {state === "preview" ? (
               <>
+                {!demo&&!real&&<div className="my-3 flex flex-wrap gap-4 font-semibold text-blue-700">
+                  <button onClick={()=>document.getElementById("connect-hosting")?.click()}>{["Connect hosting","होस्टिंग जोड़ें","Hosting jodo"][lang]}</button>
+                  <button disabled={refreshing} onClick={refresh}>{refreshing?"…":["Refresh destinations","सेवाएँ फिर जाँचें","Destinations refresh karo"][lang]}</button>
+                </div>}
                 {!demo && !py && host==="vercel" && <Preflight lang={lang} project={project} account={targets.account} target={targets.vercel} />}
                 {available && (
                   <label className="mt-3 block">
@@ -372,7 +395,7 @@ export default function Launch({
                       }}
                     >
                       {direct && <option value="vercel">Vercel</option>}
-                      {targets.netlify && <option value="netlify">Netlify · dist / build / out</option>}
+                      {targets.netlify && <option value="netlify">Netlify · HTML</option>}
                       {!site && targets.railway && <option value="railway">Railway · GitHub</option>}
                     </select>
                   </label>
@@ -383,7 +406,7 @@ export default function Launch({
                       type="checkbox"
                       checked={real}
                       onChange={(e) => {
-                        reviewContainer(false);confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
+                        bump(n=>n+1);reviewContainer(false);confirmSettings(false);confirmStorage(false);setReal(e.target.checked);
                         setApproved(false);
                       }}
                     />
@@ -393,7 +416,7 @@ export default function Launch({
                   project.portable?<p className="mt-2">{(site?
                     ["Connect an existing Netlify site and recheck this project.","Netlify साइट जोड़कर फिर जाँचें।","Netlify site jod kar recheck karo."]:
                     ["A container ZIP supports download and simulation. To publish, check a GitHub project with a root Dockerfile and matching Railway service.","ZIP पर अभ्यास करें। प्रकाशन के लिए Dockerfile वाला GitHub प्रोजेक्ट और Railway सेवा चाहिए।","ZIP par simulation karo. Real deploy ke liye GitHub Dockerfile aur matching Railway service chahiye."])[lang]}</p>:
-                  py ? <p className="text-slate-600 mt-3">{py.sqlite?
+                  (py || sqlite) ? <p className="text-slate-600 mt-3">{sqlite?
                     ["Real publishing needs the original GitHub project and a matching Railway service with permanent storage. ZIP copies can only be simulated here.","असली प्रकाशन के लिए मूल GitHub प्रोजेक्ट और स्थायी स्टोरेज वाली Railway सेवा चाहिए। ZIP पर केवल अभ्यास होगा।","Real deploy ke liye original GitHub project aur permanent storage wali matching Railway service chahiye. ZIP par sirf simulation."][lang]:
                     ["Connect a compatible Vercel project or a matching Railway GitHub service, then recheck your app.","Vercel प्रोजेक्ट या मिलती Railway GitHub सेवा जोड़कर दोबारा जाँचें।","Vercel project ya matching Railway GitHub service connect karke recheck karo."][lang]}</p> :
                   <a
@@ -423,7 +446,8 @@ export default function Launch({
                     {host === "netlify" && " · " + project.staticOutput + "/ · HTML + assets"}
                   </p>
                 )}
-                {real && host==="railway" && typeof file==="string" && <Settings project={project} target={targets.railway} account={targets.railwayAccount} repo={file} lang={lang}/>}
+                {real && host==="railway" && typeof file==="string" && <Settings project={project} target={targets.railway} account={targets.railwayAccount} repo={file} lang={lang} invalidate={()=>{bump(n=>n+1);setApproved(false);confirmStorage(false);confirmSettings(false);}}/>}
+                {real && host==="railway" && typeof file==="string" && checkRequired && <RailwayCheck key={binding} repo={file} lang={lang} settings={py.settings} target={targets.railway} account={targets.railwayAccount} onReady={ok=>{verify(ok?binding:"");if(!ok)setApproved(false);}}/>}
                 {real && host==="vercel" && targets.vercel && <Settings project={project} target={targets.vercel} account={targets.account} lang={lang}/>}
                 {real && container && <label className="my-3 block"><input type="checkbox" checked={reviewed} onChange={e=>reviewContainer(e.target.checked)}/> {["I reviewed the Dockerfile, build context and private settings.","मैंने Dockerfile, फ़ाइलें और सेटिंग्स जाँच लीं।","Dockerfile, files aur settings check kar li."][lang]}</label>}
                 {real && sqlite && <label className="my-3 block"><input type="checkbox" checked={storage} onChange={e=>confirmStorage(e.target.checked)}/> {["I verified the SQLite file is on permanent storage.","मैंने जाँचा कि SQLite फ़ाइल स्थायी स्टोरेज पर है।","Maine SQLite file permanent storage par verify ki hai."][lang]}</label>}
@@ -434,14 +458,16 @@ export default function Launch({
                     {t("consent")}
                   </label>
                 ) : (
-                  <label className="mt-3 flex items-center gap-2">
+                  <details className="mt-3 text-slate-600" onToggle={e=>{if(!e.currentTarget.open)setFailure(false);}}>
+                    <summary>{["Practice only · try a sample error","सिर्फ़ अभ्यास · गलती का उदाहरण","Sirf practice · sample error"][lang]}</summary>
+                    <label className="mt-2 flex items-center gap-2">
                     <input type="checkbox" checked={failure} onChange={(e) => setFailure(e.target.checked)} />
                     {t("test")}
-                  </label>
+                    </label></details>
                 )}
                 {!real && <p className="mt-2 text-slate-600">{["Checks and packages files only. No installation, build or publishing.","सिर्फ़ फ़ाइलें जाँची और पैक की जाएँगी। इंस्टॉल, बिल्ड या प्रकाशन नहीं होगा।","Sirf files check aur pack hongi. Install, build ya publish nahi hoga."][lang]}</p>}
                 <button className={button} disabled={real && (!approved||!approvedSetup)} onClick={submit}>
-                  {t(real ? "publish" : "simulate")}
+                  {!real&&failure? t("test"):t(real ? "publish" : "simulate")}
                 </button>
               </>
             ) : (
@@ -496,7 +522,7 @@ export default function Launch({
                   <h3 className="font-semibold">{["Built-in preview · local only","स्थानीय नमूना","Local sample preview"][lang]}</h3>
                   <iframe title="Campus café" sandbox="" srcDoc={samplePage} className="mt-2 h-72 w-full rounded-xl border border-slate-200"/>
                 </div>}
-                {state === "sample" && <p>{remedies.port[lang]}</p>}
+
                 {state === "verified" && <Live lang={lang} url={url} />}
                 {["unverified", "paused"].includes(state) && (
                   <button className={button} onClick={() => setState("building")}>

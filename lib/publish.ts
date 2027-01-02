@@ -1,10 +1,12 @@
+import {checkRailway} from "./railway-check";
+import {needsStorage} from "./workflow";
 import {publicAsset} from "./portable";
 import {vercelProject} from "./vercel-session";
 import {sessionBinding} from "./vercel-session";
 import { zipSync } from "fflate";
-import { configured, provider, instance, railway, railwayService, json } from "./hosting";
+import { siteId, configured, provider, instance, railway, railwayService, json } from "./hosting";
 import { fromBufferPromise } from "yauzl";
-import { randomUUID } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
 import type { ProjectResult } from "./project";
 import { blockers, nodeTarget } from "./workflow";
 import { localBrowser } from "./render";
@@ -60,6 +62,18 @@ export async function packageApp(input: Buffer, project: ProjectResult, signal: 
 
 const reply = (state: string, extra: Record<string, string> = {}) =>
   Response.json({ state, ...extra }, { headers: { "Cache-Control": "no-store" } });
+// Reserve immediately before the provider write. An ambiguous response may
+// already have started a build. Never retry a provider mutation automatically.
+const submissions=new Map<string,number>();
+function reserve(request:Request,host:"railway"|"vercel"|"netlify",target:string|null){
+  const now=Date.now();
+  for(const [key,until] of submissions)if(until<=now)submissions.delete(key);
+  const key=createHash("sha256").update(JSON.stringify([host,target,sessionBinding(host),
+    request.headers.get("x-launchpad-source"),request.headers.get("x-launchpad-github")])).digest("hex");
+  if(submissions.has(key)||submissions.size>=500)return false;
+  submissions.set(key,now+60000);
+  return true;
+}
 export async function launch(
   request: Request,
   input: Buffer,
@@ -68,7 +82,7 @@ export async function launch(
   commit?: string,
 ) {
   const mode = request.headers.get("x-launchpad-launch");
-  if((mode==="vercel"||mode==="railway") && (request.headers.get("x-launchpad-account")??"")!==sessionBinding(mode))return reply("blocked");
+  if((mode==="vercel"||mode==="railway"||mode==="netlify") && (request.headers.get("x-launchpad-account")??"")!==sessionBinding(mode))return reply("blocked");
   const real = mode !== "simulate";
   const building = (id: string, name?: string) =>
     reply(
@@ -78,7 +92,7 @@ export async function launch(
         : { id },
     );
   const target = request.headers.get("x-launchpad-target");
-  const env = process.env;
+
   if (
     real &&
     ((mode !== "vercel" && mode !== "netlify" && mode !== "railway") ||
@@ -88,6 +102,7 @@ export async function launch(
   )
     return reply("blocked");
   if (project.status !== "found" || blockers(project).length) return reply("blocked");
+  if(real&&needsStorage(project)&&(mode!=="railway"||request.headers.get("x-launchpad-storage")!=="persistent-confirmed"))return reply("blocked");
   if(real && project.portable){
     if(project.portable.kind==="static" ? mode!=="netlify" : mode!=="railway")return reply("blocked");
     if(project.portable.kind==="container" && (request.headers.get("x-launchpad-container")!=="reviewed" ||
@@ -100,7 +115,7 @@ export async function launch(
   }
   if (mode === "railway") {
     const repo = request.headers.get("x-launchpad-github");
-    if (!repo || !commit || target !== env.RAILWAY_SERVICE_ID + "." + env.RAILWAY_ENVIRONMENT_ID)
+    if (!repo || !commit || target !== instance().serviceId + "." + instance().environmentId)
       return reply("blocked");
     try {
       const service = await railwayService(signal);
@@ -114,6 +129,10 @@ export async function launch(
         project.root.includes("/")
       )
         return reply("blocked");
+      const py=project.python;
+      if(py?.framework==="Flask" && py.sqlite && py.settings.includes("DATABASE") &&
+        (await checkRailway(py.settings,signal)).state!=="ready")return reply("settings");
+      if(!reserve(request,"railway",target))return reply("duplicate");
       const data = await railway(
         `mutation($serviceId:String!,$environmentId:String!,$commitSha:String!){
         serviceInstanceDeployV2(serviceId:$serviceId,environmentId:$environmentId,commitSha:$commitSha)
@@ -147,7 +166,7 @@ export async function launch(
   if (!real) return reply("simulated", { count: String(files.length) });
   try {
     if (mode === "netlify") {
-      if (target !== env.NETLIFY_SITE_ID) return reply("blocked");
+      if (target !== siteId()) return reply("blocked");
       const roots = project.portable?.kind==="static"?[""]:["dist/", "build/", "out/"].filter((dir) => files.some((f) => f.file === dir + "index.html"));
       if (roots.length !== 1) return reply("staticOnly");
       const assets = Object.create(null);
@@ -160,6 +179,7 @@ export async function launch(
       }
       const body = new Uint8Array(zipSync(assets, { level: 0 }));
       try {
+        if(!reserve(request,"netlify",target))return reply("duplicate");
         const result = await provider("netlify", "/sites/" + target + "/deploys", signal, "POST", body);
         if (!result.ok) return reply(result.status >= 500 ? "uncertain" : "rejected");
         const data = await result.json();
@@ -177,6 +197,7 @@ export async function launch(
     if (projectId && destination?.id !== projectId) return reply("blocked");
     const name = projectId ? destination.name : "launchpad-" + randomUUID().slice(0, 12);
     if (typeof name !== "string" || !/^[a-z0-9._-]{1,100}$/.test(name)) return reply("blocked");
+    if(!reserve(request,"vercel",target))return reply("duplicate");
     const result = await provider(
       "vercel",
       "/v13/deployments",

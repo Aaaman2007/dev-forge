@@ -10,6 +10,7 @@ const copy={
   passed:["Configured checks passed","तय जाँच सफल","Configured checks pass hue"],
   failed:["Stopped at first failure","पहली विफलता पर रुका","First failure par ruka"],
   running:["Testing…","जाँच जारी है…","Testing…"],
+  assets:["Same-site asset responses","वेबसाइट की फ़ाइलें","Site asset responses"],mobile:["Final page fits a 375 px screen","अंतिम पेज 375 px पर फ़िट है","Final page 375 px par fit hai"],
   open:["Open page","पेज खोलें","Page kholo"],fill:["Fill test field","फ़ॉर्म भरें","Test field bharo"],
   click:["Click button or link","बटन या लिंक क्लिक करें","Button ya link click karo"],visible:["Find expected text","अपेक्षित टेक्स्ट","Expected text"],api:["Check API","API जाँच","API check"]
 };

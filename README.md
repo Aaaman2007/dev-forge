@@ -6,6 +6,14 @@ Start with Node 24 and run `npm ci` then `npm run dev -- --webpack --hostname 12
 
 Simulation reports actual archive checks and file counts. Provider actions have separate approvals. Review and download a corrected copy or use **Undo all edits** to return to the original. Use **Project chat** to get help and open the hosting preview. Optional local accounts save activity, without storing uploaded source.
 
+## Hosting and private repositories
+
+See [provider setup](PROVIDER_SUPPORT.md), [testing and release instructions](DEPLOYMENT.md), [security boundaries](SECURITY.md) and [changes](CHANGELOG.md).
+
+Open **Connect Hosting Account**, choose Railway, Render or Netlify, use a scoped credential, then select **Find destinations**. Choose an existing target and **Use this destination**. For Vercel use the Hobby form or configured sign-in. In your deployment preview choose **Refresh destinations**. This rechecks the same source and clears previous approvals. Review the refreshed preview before continuing.
+
+For private GitHub imports open **Import a private repository** and use a short-lived read token limited to that repository. The ZIP snapshot is held by your browser for review. No commit is pushed. For mixed repositories select a single folder when offered. Check shared files separately.
+
 ## Python repair and deployment
 
 1. Run locally with Node 24 using the instructions below. Choose **GitHub**, paste https://github.com/Aaaman2007/todo-app and check it. With its current Flask factory and production Procfile, expect SQLite guidance and **Deploy My App**.
@@ -88,7 +96,7 @@ The example still needs a private SESSION_SECRET to run. A blank example file do
 
 ## Hosting accounts and live status
 
-This version is for one developer running Launchpad on 127.0.0.1. **Connect Hosting Account** checks the API credentials you configure on the server in `.env.local`. Restart the server after changes. Do not commit the file. Keep credentials out of ZIPs and chat. Only use the dedicated token field on your private loopback server. Connection checks are read-only. A verified account or service can still lack deployment permissions.
+For local use on 127.0.0.1. Use the connection forms above. The table below also describes the optional server configuration for a single operator. Restart only after server configuration changes. Connection checks are read-only. A verified account can still lack deployment permissions.
 
 | Provider | What gets sent | Required settings |
 | --- | --- | --- |
@@ -99,7 +107,7 @@ This version is for one developer running Launchpad on 127.0.0.1. **Connect Host
 
 Put each setting on its own line as NAME=value. Use a dedicated test target with minimal access. Make sure the code is trustworthy and can safely access the target's existing settings. Disable automatic releases separately if the provider is linked to GitHub. Confirm that prebuilt assets match your reviewed source and contain no secrets. Launchpad never rebuilds uploaded files locally.
 
-**Deploy My App** opens the simulation by default. Select a configured provider, enable real hosting, read the destination and cost warning, then approve only if you intend to publish. Render has its own review panel under the original GitHub analysis. Recommendations use detected server needs, static output and configured destinations. They cannot guarantee compatibility. Public USD examples checked 31 December 2026 are linked to [Vercel](https://vercel.com/pricing), [Render](https://render.com/pricing), [Railway](https://railway.com/pricing) and [Netlify](https://www.netlify.com/pricing/). Check current terms, quotas and potential charges before approval. Account balances and final costs are unknown.
+**Deploy My App** opens the simulation by default. Select a configured provider, enable real hosting, read the destination and cost warning, then approve only if you intend to publish. Render has its own review panel under the original GitHub analysis. Recommendations use detected server needs, static output and configured destinations. They cannot guarantee compatibility. Check current plans directly with [Vercel](https://vercel.com/pricing), [Render](https://render.com/pricing), [Railway](https://railway.com/pricing) and [Netlify](https://www.netlify.com/pricing/). Check current terms, quotas and potential charges before approval. Account balances and final costs are unknown.
 
 ### Reading the dashboard
 

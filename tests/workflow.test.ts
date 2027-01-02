@@ -91,3 +91,67 @@ test("failed deployments expose only a recognized diagnosis",async()=>{
   const r=await status(new Request("http://localhost:3000/api/launch",{method:"POST",headers:{...origin,"x-launchpad-id":"dpl_demo"}}));
   expect(await r.json()).toEqual({state:"failed",cause:"module"});
 });
+
+test("a second approval of the same release cannot issue another provider write within one minute",async()=>{
+  enable();
+  const mock=vi.fn(async()=>Response.json({id:"dpl_unique"}));
+  vi.stubGlobal("fetch",mock);
+  const bytes=zip({"index.js":server,"package.json":'{"scripts":{"start":"node index.js"}}'});
+  const {source}=await scan(bytes);
+  const states=await Promise.all([1,2].map(async()=> (await (await launch(bytes,source,"vercel","publish-reviewed-files")).json()).state));
+  expect(states.sort()).toEqual(["building","duplicate"]);
+  expect(mock).toHaveBeenCalledTimes(1);
+});
+
+test("multiple apps are isolated from siblings and ambiguous paths cannot be selected",async()=>{
+  const bytes=zip({"frontend/package.json":'{"scripts":{"start":"node server.js"}}',"frontend/server.js":server,
+    "api/app.py":"from flask import Flask\napp = Flask(__name__)","api/requirements.txt":"Flask","README.md":"outside"});
+  const {project,source}=await scan(bytes);
+  expect(project.folders).toEqual(["demo/api","demo/frontend"]);
+  const select=(folder:string,digest=source)=>send(bytes,{"x-launchpad-source":digest,"x-launchpad-folder":folder});
+  for(const bad of ["../","-1","2","0.0"])expect((await select(bad)).status).toBe(409);
+  expect((await select("1","stale")).status).toBe(409);
+  const app=new Uint8Array(await (await select("0")).arrayBuffer());
+  expect(Object.keys(unzipSync(app)).sort()).toEqual(["app.py","requirements.txt"]);
+  expect((await scan(app)).project.python.framework).toBe("Flask");
+  const web=new Uint8Array(await (await select("1")).arrayBuffer());
+  expect(Object.keys(unzipSync(web)).sort()).toEqual(["package.json","server.js"]);
+});
+
+test("one-time private import keeps the read token off codeload and rejects cross-site requests",async()=>{
+  const credential="github_pat_"+"x".repeat(50);
+  const request=(site="same-origin")=>new Request(origin.origin+"/api/upload",{method:"POST",body:credential,
+    headers:{...origin,"sec-fetch-site":site,"x-launchpad-private-import":"read","x-launchpad-github":"demo/app",
+      "content-length":String(credential.length),"content-type":"application/octet-stream"}});
+  const fetcher=vi.fn(async(url:string,init:RequestInit)=>{
+    const headers=new Headers(init.headers);
+    if(url.startsWith("https://api.github.com/")){
+      expect(headers.get("Authorization")).toBe("Bearer "+credential);
+      return new Response(null,{status:302,headers:{location:"https://codeload.github.com/demo/app/zip/refs/heads/main"}});
+    }
+    expect(headers.has("Authorization")).toBe(false);
+    return new Response(new Uint8Array(clean));
+  });
+  vi.stubGlobal("fetch",fetcher);
+  expect((await upload(request("cross-site"))).status).toBe(403);
+  const result=await upload(request());
+  expect(new Uint8Array(await result.arrayBuffer())).toEqual(clean);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test("Node SQLite requires a persistent target and never sends a release to Vercel",async()=>{
+  enable();
+  const mock=vi.fn();vi.stubGlobal("fetch",mock);
+  const bytes=zip({"package.json":'{"scripts":{"start":"node app.js"},"dependencies":{"sqlite3":"*"}}',"app.js":"require('sqlite3');"+server});
+  const {project,source}=await scan(bytes);
+  expect(project.databases[0].value).toBe("SQLite");
+  expect((await (await launch(bytes,source,"vercel","publish-reviewed-files")).json()).state).toBe("blocked");
+  expect(mock).not.toHaveBeenCalled();
+});
+test("recognizes NestJS and managed storage clients",async()=>{
+  const {project}=await scan(zip({"package.json":JSON.stringify({scripts:{start:"node server.js"},dependencies:{
+    "@nestjs/core":"*","@supabase/supabase-js":"*","firebase":"*","@neondatabase/serverless":"*","redis":"*"
+  }}),"server.js":server}));
+  expect(project.profile.frameworks).toContain("NestJS");
+  expect(project.profile.databases).toEqual(expect.arrayContaining(["Supabase","Firebase","Neon","Redis"]));
+});

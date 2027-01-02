@@ -1,8 +1,10 @@
 import { tokens, isExample, type Sources } from "./sources";
 import type { Finding } from "./runtime";
 
-type Engine = "MongoDB" | "PostgreSQL" | "MySQL" | "SQLite";
+type Engine = "MongoDB" | "PostgreSQL" | "MySQL" | "SQLite" | "Redis" | "Firebase" | "Supabase";
 const drivers = new Map<string, Engine>([
+  ["redis","Redis"], ["ioredis","Redis"], ["@upstash/redis","Redis"],
+  ["firebase","Firebase"],["firebase-admin","Firebase"],["@supabase/supabase-js","Supabase"],
   ["mongodb", "MongoDB"], ["mongoose", "MongoDB"],
   ["pg", "PostgreSQL"], ["postgres", "PostgreSQL"], ["pg-promise", "PostgreSQL"],
   ["@neondatabase/serverless", "PostgreSQL"],

@@ -1,3 +1,4 @@
+import {POST as readiness} from "../app/api/railway/check/route";
 import {test,expect,vi,afterEach} from "vitest";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -6,7 +7,7 @@ import {strToU8,zipSync,unzipSync,strFromU8} from "fflate";
 import {POST as upload} from "../app/api/upload/route";
 import {POST as settings} from "../app/api/settings/route";
 import {POST as railway} from "../app/api/railway/setup/route";
-import {socialCallback,member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
+import {ownsRun,socialCallback,member,workspace,saveRun,updateRun,recordActivity} from "../lib/workspace";
 import {validateZip} from "../lib/zip";
 import {configured} from "../lib/hosting";
 
@@ -40,6 +41,9 @@ test("static packages include public assets only and Netlify needs explicit appr
   expect(sent).toEqual(["index.html","assets/main.js"]);
 });
 test.each<[string,Record<string,string>]>([
+  ["PHP",{"index.php":"<?php echo 1;"}],
+  ["Gradio",{"requirements.txt":"gradio","app.py":"import gradio as gr\ndemo.launch()"}],
+  ["Rack",{"Gemfile":"gem 'puma'","Gemfile.lock":"fixture","config.ru":"run App"}],
   ["Django",{"requirements.txt":"django\ngunicorn","config/wsgi.py":"from django.core.wsgi import get_wsgi_application","manage.py":"import django"}],
   ["Go",{"go.mod":"module example","main.go":'http.ListenAndServe(os.Getenv("PORT"),nil)'}],
   ["Streamlit",{"streamlit_app.py":"import streamlit","requirements.txt":"streamlit"}],
@@ -105,6 +109,11 @@ test("Railway never writes without separate consent or creates a second volume",
   check();queue({variables:{}},{variableUpsert:true});
   expect((await call("create-production-setting",{generate:true,key:"SECRET_KEY"})).state).toBe("created");
   expect(JSON.parse(mock.mock.calls[10][1].body).variables.input.skipDeploys).toBe(true);
+  check();queue({domains:{serviceDomains:[],customDomains:[{id:"existing"}]}});
+  expect((await call("create-public-address-accept-charges")).state).toBe("exists");
+  check();queue({domains:{serviceDomains:[],customDomains:[]}},{serviceDomainCreate:{domain:"app.up.railway.app"}});
+  expect((await call("create-public-address-accept-charges")).state).toBe("created");
+  expect(JSON.parse(mock.mock.calls.at(-1)![1].body).variables.input).toEqual({serviceId:"svc",environmentId:"env"});
 });
 test("workspace separates users, hides shared tokens and revokes sessions on logout and deletion",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"launchpad-test-"));
@@ -118,6 +127,9 @@ test("workspace separates users, hides shared tokens and revokes sessions on log
     const session=req({}, {},a);
     recordActivity(session,"scan","repo-one");
     saveRun(session,"vercel","dpl_x","repo-one");
+    expect(ownsRun(session,"vercel","dpl_x")).toBe(true);
+    expect(ownsRun(req({},{},b),"vercel","dpl_x")).toBe(false);
+    expect((await access("reset","alpha",a)).status).toBe(403);
     updateRun(session,"vercel","dpl_x","verified","https://site.vercel.app");
     expect((await (await access("current","",a)).json()).runs[0].state).toBe("verified");
     expect(await (await access("current","",b)).text()).not.toContain("repo-one");
@@ -157,7 +169,12 @@ test.each(["github","google"])("single use %s login is bound to the linked accou
     const login=await socialCallback(await begin(""));
     const sid=login.headers.getSetCookie().find(c=>c.startsWith("lp_workspace"))!;
     expect(member(req({}, {},sid))?.name).toBe("alpha");
-    await workspace(req({action:"unlink",provider},{},sid));
+    const password="fresh-test-only-fixture";
+    expect((await workspace(req({action:"reset"},{name:"alpha",password},sid))).status).toBe(200);
+    expect(member(req({},{},sid))).toBeUndefined();
+    const newSession=await workspace(req({action:"login"},{name:"alpha",password}));
+    expect(newSession.status).toBe(200);
+    await workspace(req({action:"unlink",provider},{},newSession.headers.get("set-cookie")!.split(";")[0]));
     expect((await socialCallback(await begin(""))).headers.get("location")).toContain("failed");
   }finally{rmSync(dir,{recursive:true,force:true});}
 },15000);
@@ -168,4 +185,32 @@ test("Node entry syntax is checked statically, including automatic ES module det
     const result=await (await upload(req({},bytes))).json();
     expect(result.project.issues.some((i:{code:string})=>i.code==="syntaxError")).toBe(code.startsWith("const"));
   }
+});
+
+test("Railway readiness is read-only, scoped to the selected service and never returns private values",async()=>{
+  Object.entries({LAUNCHPAD_RAILWAY:"1",RAILWAY_API_TOKEN:"mock",RAILWAY_SERVICE_ID:"svc",RAILWAY_ENVIRONMENT_ID:"env"}).forEach(([k,v])=>vi.stubEnv(k,v));
+  const mock=vi.fn();vi.stubGlobal("fetch",mock);
+  const fields={target:"svc.env",github:"example/todo",settings:"DATABASE,SECRET_KEY,COOKIE_SECURE,FLASK_DEBUG"};
+  const run=async(target=fields.target)=>(await readiness(req({...fields,target},{}))).json();
+  const queue=(...items:object[])=>items.forEach(data=>mock.mockResolvedValueOnce(Response.json({data})));
+  const service={serviceInstance:{source:{repo:fields.github},rootDirectory:"/"}};
+  const setup=(serviceId:string,variables:object)=>queue(service,
+    {service:{projectId:"p"},environment:{volumeInstances:{edges:[{node:{serviceId,mountPath:"/data"}}]}}},
+    {variables},{domains:{serviceDomains:[{domain:"app.up.railway.app"}],customDomains:[]}});
+  expect((await run("svc.other")).state).toBe("blocked");
+  expect(mock).not.toHaveBeenCalled();
+  queue({serviceInstance:{source:{repo:"wrong/repo"},rootDirectory:"/"}});
+  expect((await run()).state).toBe("mismatch");
+  const valid={SECRET_KEY:"test-canary",DATABASE:"/data/tasks.db",COOKIE_SECURE:"1"};
+  setup("other",valid);
+  expect(await run()).toMatchObject({state:"review",checks:{volume:false,database:false}});
+  setup("svc",{DATABASE:"/data/../tasks.db",FLASK_DEBUG:"1"});
+  expect(await run()).toMatchObject({state:"review",checks:{volume:true,database:false,secret:false,debug:false,cookie:false}});
+  setup("svc",valid);
+  const ok=await run();
+  expect(ok.state).toBe("ready");
+  expect(JSON.stringify(ok)).not.toMatch(/test-canary|tasks.db/);
+  queue(service,{});
+  expect(await run()).toEqual({state:"unknown"});
+  for(const [,init] of mock.mock.calls)expect(JSON.parse(init.body).query.trim()).toMatch(/^query/);
 });

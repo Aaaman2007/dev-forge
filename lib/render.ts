@@ -1,8 +1,12 @@
+import {needsStorage} from "./workflow";
+import {selected} from "./vercel-session";
 import { createHash, createHmac } from "node:crypto";
 import type { ProjectResult } from "./project";
 import { repositoryId } from "./repository";
 
 export function renderConfig() {
+  const s=selected("render");
+  if(s)return s.project?{id:s.project,key:s.token,owner:undefined}:undefined;
   if(process.env.LAUNCHPAD_ACCOUNTS==="1")return;
   const id=process.env.RENDER_SERVICE_ID;
   const key=process.env.RENDER_API_KEY;
@@ -33,7 +37,7 @@ export async function headCommit(repo:string,signal:AbortSignal) {
 }
 
 export function canCreate(project:ProjectResult) {
-  return project.status==="found" && project.root && !project.root.includes("/") &&
+  return !needsStorage(project) && project.status==="found" && project.root && !project.root.includes("/") &&
     project.runtime?.start.status==="Detected" && project.runtime.start.value==="npm start" &&
     !project.issues?.some(issue=>issue.priority==="fix" || issue.code==="publicSecret");
 }

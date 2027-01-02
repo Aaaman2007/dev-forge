@@ -29,10 +29,10 @@ const flow={
 
 } as const;
 
-type Targets=Record<"railwayAccount"|"account"|"vercel"|"railway"|"netlify",string>;
+type Targets=Record<"netlifyAccount"|"railwayAccount"|"account"|"vercel"|"railway"|"netlify",string>;
 function targets(response?:Response):Targets{
   const get=(key:string)=>response?.headers.get("x-launchpad-"+key)??"";
-  return {railwayAccount:get("railway-account"),account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
+  return {netlifyAccount:get("netlify-account"),railwayAccount:get("railway-account"),account:get("account"),vercel:get("project"),railway:get("railway"),netlify:get("netlify")};
 }
 export default function Upload({lang, onReview}: {lang: Language; onReview: (review: boolean) => void}) {
   const t = (key: keyof typeof messages) => messages[key][lang];
@@ -58,6 +58,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
   const [project, setProject] = useState<ProjectResult>();
   const [done] = useState(new Set<number>());
   const [session,setSession] = useState(0);
+  const [progress,note]=useState("");
+  const [revision,refresh]=useState(0);
   const [failureCause,diagnose]=useState<Cause>();
   const [expanded,setExpanded] = useState(false);
   const review = useRef<HTMLDivElement>(null);
@@ -71,13 +73,28 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setError(issue);
   }
 
-  async function upload(sample=false) {
+  const [bundle,saveBundle]=useState<{input:File|string;source:string;report:ProjectResult}>();
+  const secret=useRef<HTMLInputElement>(null);
+  async function upload(sample=false,folder?:number) {
     if (busy) return;
 
     setBusy(true);
     setError(undefined);
     try {
       let input=github ? repositoryId(link) : file;
+      const credential=secret.current?.value.trim();
+      if(secret.current)secret.current.value="";
+      if(folder!==undefined&&bundle){
+        const response=await fetch("/api/upload",archiveRequest(bundle.input,{"x-launchpad-source":bundle.source,"x-launchpad-folder":String(folder)}));
+        if(!response.ok)return setError("changed");
+        input=new File([await response.blob()],"app.zip",{type:"application/zip"});
+      }else if(credential&&typeof input==="string"){
+        const res=await fetch("/api/upload",{method:"POST",redirect:"error",cache:"no-store",headers:{
+          "x-launchpad-github":input,"x-launchpad-private-import":"read","content-type":"application/octet-stream"
+        },body:new TextEncoder().encode(credential)});
+        if(!res.ok)return setError((await res.json()).code??"repoMissing");
+        input=new File([await res.blob()],"project.zip",{type:"application/zip"});
+      }
       if(sample){
         const r=await fetch("/api/demo");
         if(!r.ok)throw Error();
@@ -88,6 +105,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       const result: { project?: ProjectResult; code?: Problem } = await response.json();
       if (!response.ok || !result.project) setError(result.code ?? "broken");
       else if (result.project.status==="analysis" || result.project.status==="multiple" && result.project.profile) {
+        const source=response.headers.get("x-launchpad-source");
+        saveBundle(source&&result.project.folders?.length?{input,source,report:result.project}:undefined);
         setOriginal(undefined);
         setDeployment(undefined);
         setProject(result.project);
@@ -98,6 +117,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       else {
         const source = response.headers.get("x-launchpad-source");
         if (source) {
+          if(folder===undefined)saveBundle(undefined);
           setDemo(sample);
           setOriginal({file:input, source,targets:sample?targets():targets(response),direct:!sample && response.headers.get("x-launchpad-direct")==="on", ai:!sample && response.headers.get("x-launchpad-ai") === "on"});
         }
@@ -135,12 +155,34 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     setOriginal(undo.original);setProject(undo.project);setDeployment(undo.deployment);
     setUndo(undefined);setCorrected(undefined);setSession(n=>n+1);setExpanded(false);diagnose(undefined);
   }
+  async function refreshTargets(){
+    if(!original||busy||demo)return;
+    setBusy(true);setError(undefined);
+    try{
+      const response=await fetch("/api/upload",archiveRequest(original.file));
+      if(!response.ok||response.headers.get("x-launchpad-source")!==original.source)return setError("changed");
+      setOriginal({...original,targets:targets(response),direct:response.headers.get("x-launchpad-direct")==="on"});
+      if(typeof original.file==="string")setDeployment({repo:original.file,commit:response.headers.get("x-launchpad-commit"),create:response.headers.get("x-launchpad-create")});
+      refresh(x=>x+1);
+    }catch{setError("network");}finally{setBusy(false);}
+  }
   function reset(){
-    setUndo(undefined);setDemo(false);
+    note("");
+    saveBundle(undefined);setError(undefined);setUndo(undefined);setDemo(false);
     diagnose(undefined);
             setSession(n=>n+1);setExpanded(false);setGithub(false);setOriginal(undefined);
             setDeployment(undefined);setCorrected(undefined);setProject(undefined);onReview(false);
   }
+  useEffect(()=>{
+    const reopen=(event:Event)=>{
+      const url="https://github.com/"+(event as CustomEvent).detail;
+      if(busy||!repositoryId(url)||project&&!confirm(["Leave this check and reopen a saved project? Download any changes first.","यह जाँच छोड़ें? पहले बदलाव डाउनलोड करें।","Project badlein? Changes pehle download karo."][lang]))return;
+      if(secret.current)secret.current.value="";
+      reset();setLive(false);setFile(undefined);setGithub(true);setLink(url);
+    };
+    window.addEventListener("launchpad-reopen",reopen);
+    return ()=>window.removeEventListener("launchpad-reopen",reopen);
+  });
   function showReview(cause?:Cause) {
     diagnose(cause);
     setExpanded(true);
@@ -150,7 +192,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
     });
   }
   const steps = project ? reviewSteps(project,lang) : [];
-  const chat = <ProjectChat canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
+  const chat = <ProjectChat progress={progress} canPreview={!!original && project?.status==="found" && !project.sensitive && !blockers(project).length} key={session} project={project} lang={lang} done={done}
     count={project?.status==="analysis"||project?.status==="multiple"?4:steps.length} ai={!!original?.ai && !project?.python && !project?.portable} file={file} uploading={busy}
     error={error && problems[error][lang]}
     choose={next=>{setLive(false);setGithub(false); setLink(""); choose(next);}} upload={()=>upload()}
@@ -161,6 +203,12 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
       <section className="w-full max-w-2xl pt-4 text-left">
         <button className="cursor-pointer text-sm font-semibold text-blue-700 underline" onClick={reset}>{t(github?"another":"again")}</button>
         <h1 tabIndex={-1} ref={heading} className="my-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
+        {bundle&&project.folders&&<div className="mb-4 rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="font-bold">{["Check one app at a time","एक बार में एक ऐप जाँचें","Ek baar mein ek app check karo"][lang]}</h2>
+          <p className="my-2 text-sm">{["Only files inside your selection are copied. Shared files outside it will be missing.","चुने फ़ोल्डर की कॉपी बनेगी। बाहर की साझा फ़ाइलें शामिल नहीं होंगी।","Sirf selected folder ki copy banegi. Bahar ki shared files nahi aayengi."][lang]}</p>
+          {project.folders.map((name,index)=><button key={name} disabled={busy} onClick={()=>upload(false,index)} className="mr-2 mb-2 break-all rounded-lg bg-blue-600 px-3 py-2 text-white">{name} →</button>)}
+          {busy&&<p role="status">…</p>}{error&&<p role="alert">{["Could not isolate this app. Check the source and try again.","ऐप अलग नहीं हो पाया। फ़ाइलें जाँचें।","App alag nahi hua. Files check karo."][lang]}</p>}
+        </div>}
         {warning}<StackReport profile={project.profile} lang={lang}/>
       </section>{chat}</>;
     const flagged=project.issues?.length??0;
@@ -193,6 +241,8 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {demo && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">{["Campus café · Local demo only. Review the suggested fixes, then run a simulation.","Campus café · स्थानीय अभ्यास। सुधार जाँचें और अभ्यास चलाएँ।","Campus café · Local demo. Fixes check karke simulation chalao."][lang]}</p>}
         <h1 tabIndex={-1} ref={heading} className="mt-4 text-3xl font-bold outline-none">{f("analysis")}</h1>
         {warning}
+        {error&&<p role="alert">{problems[error][lang]}</p>}
+        {bundle&&<button className="mb-3 text-blue-700 underline" onClick={()=>{setUndo(undefined);setCorrected(undefined);setOriginal(undefined);setExpanded(false);setProject(bundle.report);setSession(n=>n+1);}}>{["Choose another app","दूसरा ऐप चुनें","Dusra app chuno"][lang]}</button>}
         {project.portable && <section className="mt-3 rounded-xl border border-blue-100 bg-white p-4">
           <strong>{project.portable.runtime} · {project.portable.kind==="static"?"Netlify":"Railway"}</strong>
           <p className="mt-1 text-sm">{(project.portable.kind==="static"?["Only public web assets will be packaged. Check images and links before replacing your site.","सिर्फ़ वेबसाइट की फ़ाइलें पैक होंगी। फ़ोटो और लिंक जाँचें।","Sirf web assets pack honge. Images aur links check karo."]:project.portable.generated?
@@ -216,7 +266,7 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
         {blocked ? <>
           <p className="mt-3 rounded-xl bg-red-50 p-4 text-red-900">{f("blocked")}</p>
           <FailureHelp lang={lang} fixes={project.fixes?.map(item=>item.id)} review={showReview}/>
-        </> : original && <Launch demo={demo} fixed={!!corrected} reset={reset} key={original.source} {...original} project={project} lang={lang} render={project.python||project.portable?undefined:deployment} review={showReview}/>}
+        </> : original && <Launch note={note} refresh={refreshTargets} refreshing={busy} demo={demo} fixed={!!corrected} reset={reset} key={original.source+revision} {...original} project={project} lang={lang} render={project.python||project.portable?undefined:deployment} review={showReview}/>}
         {!project.python && !project.portable && <details className="mt-5" open={!flagged}>
           <summary className="cursor-pointer font-semibold">{f("details")}</summary>
           {rows(details)}
@@ -247,6 +297,12 @@ export default function Upload({lang, onReview}: {lang: Language; onReview: (rev
             placeholder="https://github.com/owner/project"
             className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-base font-normal focus:outline-blue-600" />
         </label>
+        <details className="mt-3 text-sm" onToggle={e=>{if(!e.currentTarget.open&&secret.current)secret.current.value="";}}>
+          <summary className="font-semibold text-blue-700">{["Import a private repository","निजी रिपॉज़िटरी लाएँ","Private repo import karo"][lang]}</summary>
+          <p className="my-2">{["Give a short-lived token read-only Contents access to just this repository. The copy stays in your browser for review. Publishing could make it public.","केवल इस प्रोजेक्ट का पढ़ने वाला टोकन दें। कॉपी ब्राउज़र में रहेगी। प्रकाशन से ऐप सार्वजनिक हो सकता है।","Sirf is repo ka read-only token do. Copy browser mein rahegi. Publish karne par app public ho sakta hai."][lang]}</p>
+          <a href="https://github.com/settings/personal-access-tokens/new" rel="noreferrer" target="_blank" className="text-blue-700 underline">GitHub ↗</a>
+          <label className="block">GitHub token<input type="password" autoComplete="off" maxLength={512} ref={secret} className="mt-1 w-full rounded-lg border p-2"/></label>
+        </details>
         <p className="my-4 text-sm text-slate-600">{t("repoHelp")}</p>
         <button disabled={!link.trim() || busy} className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-600">
           {t(busy ? "repoBusy" : "repoCheck")}
