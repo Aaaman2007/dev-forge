@@ -130,12 +130,14 @@ await fixture(false,async url=>{
     const page=await browser.newPage({viewport:{width:375,height:812}});
     page.setDefaultTimeout(6500);
     const btn=name=>page.getByRole("button",{name,exact:true}).click();
-    let session="";
+    const serviceLink="https://railway.com/project/00000000-0000-4000-8000-000000000001/service/00000000-0000-4000-8000-000000000002?environmentId=00000000-0000-4000-8000-000000000003";
+    let session="",submittedLink="";
     await page.route("**/api/hosting",route=>route.fulfill({json:["railway","render","vercel","netlify"].map(host=>({host,state:session===host?"connected":"off"})),headers:{"x-launchpad-sessions":session}}));
     await page.route("**/api/hosting/destinations",route=>{
       const headers=route.request().headers();
       const action=headers["x-launchpad-action"];
       const provider=headers["x-launchpad-provider"];
+      if(action==="list"&&provider==="railway")submittedLink=route.request().postDataJSON().project;
       if(action==="list")return route.fulfill({json:{ticket:"fixture",choices:["Example / Service / Test"]}});
       session=action==="disconnect"?"":provider;
       return route.fulfill({json:{ok:true}});
@@ -146,8 +148,10 @@ await fixture(false,async url=>{
     for(const host of ["Railway","Render","Netlify"]){
       await dialog.getByText("Connect "+host,{exact:true}).click();
       await dialog.locator("input[type=password]:visible").fill("fake-for-local-test");
+      if(host==="Railway")await dialog.getByLabel("Project or service link (optional)").fill(serviceLink);
       await btn("Find destinations");
       await dialog.locator("select").selectOption("0");
+      if(host==="Railway")assert.equal(submittedLink,serviceLink);
       await btn("Use this destination");
       await btn("Disconnect "+host);
       await dialog.getByText("Connect "+host,{exact:true}).waitFor();

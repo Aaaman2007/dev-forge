@@ -13,11 +13,11 @@ The integration tests exercise provider contracts with simulated responses. A pr
 | Provider | Connection | Eligible source | Limits |
 | --- | --- | --- | --- |
 | Vercel | Integration OAuth or the local Hobby token form | Reviewed source, including eligible corrected ZIPs | Existing project by name for a scoped connection, or eligible new project at release. No persistent SQLite path |
-| Railway | Configured OAuth or account/workspace bearer token | Matching public GitHub service and checked commit | Select project, service and environment. If discovery fails try the dashboard project URL. Some combinations may have no active service. Verify access after selection |
+| Railway | Configured OAuth or account/workspace bearer token | Matching public GitHub service and checked commit | Choose a service listed in its Railway environment. Paste a dashboard project or service URL to narrow the results. A supplied environmentId restricts matches to that environment. Check access after selection |
 | Render | API key and web service picker | Existing matching public GitHub Node service | Optional owner-based creation remains operator-only. No direct corrected ZIP |
 | Netlify | Configured OAuth or personal access token | Static HTML or eligible prebuilt output | Replaces an existing site. Check generated assets. No server or runtime database |
 
-Discovery is bounded to the first returned page and at most 100 Render or Netlify results or 200 Railway combinations. One active destination per provider per browser session. Disconnect clears the local session. Revoke the credential on the provider to invalidate it everywhere. Operator fallback may still appear when configured outside account mode.
+Discovery is bounded to the first returned page and at most 100 Render or Netlify results or 200 Railway service instances. One active destination per provider per browser session. Disconnect clears the local session. Revoke the credential on the provider to invalidate it everywhere. Operator fallback may still appear when configured outside account mode.
 
 ## Runtime coverage
 

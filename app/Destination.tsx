@@ -24,7 +24,8 @@ export default function Destination({host,name,session,lang,connected}:Props){
           {token:data?.get("token")??undefined,project:data?.get("project")??undefined})});
       if(!res.ok){
         set(undefined);
-        fail(res.status===404?t("No compatible services found. Check access or choose another account.","कोई सेवा नहीं मिली। अनुमति जाँचें।","Koi service nahi mili. Access check karo."):
+        fail(res.status===404&&host==="railway"?t("No matching service found. Check your Railway environment and access, or try the project link.","सेवा नहीं मिली। Railway में अनुमति और एनवायरनमेंट जाँचें या प्रोजेक्ट लिंक दें।","Service nahi mili. Railway access aur environment check karo ya project link try karo."):
+          res.status===404?t("No compatible services found. Check access or choose another account.","कोई सेवा नहीं मिली। अनुमति जाँचें।","Koi service nahi mili. Access check karo."):
           res.status===409?t("Selection expired. List destinations again.","समय समाप्त। सूची फिर खोलें।","List phir kholo."):
           t("Could not connect. Check permissions and try again. For Railway, try adding the project link.","कनेक्शन नहीं हुआ। अनुमति जाँचें। Railway पर प्रोजेक्ट लिंक भी दें।","Access check karo. Railway par project link bhi try karo."));
         return;
@@ -56,7 +57,7 @@ export default function Destination({host,name,session,lang,connected}:Props){
             <label className="block">{name} {host==="render"?"API key":"token"}
               <input className={input} type="password" autoComplete="off" name="token" required minLength={8} maxLength={4096}/></label>
           </>}
-          {host==="railway"&&<label className="block">{t("Project link (optional)","प्रोजेक्ट लिंक (वैकल्पिक)","Project link (optional)")}
+          {host==="railway"&&<label className="block">{t("Project or service link (optional)","प्रोजेक्ट या सेवा का लिंक (वैकल्पिक)","Project ya service link (optional)")}
             <input className={input} name="project" type="url" placeholder="https://railway.com/project/…"/></label>}
           <button disabled={busy} className={button}>{t("Find destinations","सेवाएँ खोजें","Services dhundo")}</button></>}
         {busy&&<span role="status"> …</span>}

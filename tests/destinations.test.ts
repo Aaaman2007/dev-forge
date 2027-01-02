@@ -15,7 +15,7 @@ function req(host:string,action:string,data:object={},cookie=""){
 const cookie=(res:Response)=>res.headers.getSetCookie()[0].split(";")[0];
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const edges=(node:object)=>({edges:[{node}]});
-const project={name:"Demo",services:edges({name:"api",id:"srv1"}),environments:edges({name:"prod",id:"env1"})};
+const project={name:"Demo",environments:edges({name:"prod",id:"env1",serviceInstances:edges({serviceName:"api",serviceId:"srv1"})})};
 test.each(["netlify","railway","render"] as const)("discover and bind %s without writing provider resources",async host=>{
   const data=host==="railway"?{data:{projects:edges(project)}}:host==="render"?[{service:{type:"web_service",name:"site",id:"srv-abc123"}}]:[{name:"web",id:"site1"}];
   const fetcher=vi.fn(async()=>Response.json(data));
@@ -75,4 +75,36 @@ test("Netlify OAuth binds state to browser and requires a separate site choice",
   });
   expect((await finish(callback)).status).toBe(400);
   expect(mock).toHaveBeenCalledTimes(1);
+});
+
+test("Railway lists only actual service instances and respects dashboard link filters",async()=>{
+  const id="00000000-0000-4000-8000-000000000001";
+  const serviceId=id.slice(0,-1)+"2",env=id.slice(0,-1)+"3";
+  const link="https://railway.com/project/"+id+"/service/"+serviceId+"?environmentId="+env;
+  const api={serviceId,serviceName:"api"};
+  const sample={id,name:"Demo",environments:{edges:[
+    {node:{id:env,name:"prod",serviceInstances:{edges:[{node:api},{node:api}]}}},
+    {node:{id:"dev",name:"dev",serviceInstances:edges({serviceId:"worker",serviceName:"jobs"})}},
+    {node:{id:"empty",name:"empty",serviceInstances:{edges:[]}}}
+  ]}};
+  const mock=vi.fn(async(_url:string,init:RequestInit)=>{
+    const {query,variables}=JSON.parse(String(init.body));
+    expect(query).toContain("serviceInstances");
+    if(variables)expect(variables).toEqual({id});
+    return Response.json({data:{project:sample,projects:edges(sample)}});
+  });
+  vi.stubGlobal("fetch",mock);
+  const list=(project?:string)=>POST(req("railway","list",{token,project}));
+  expect((await list(link.replace("railway.com","railway.com.example.org"))).status).toBe(400);
+  expect((await list(link+"&environmentId="+env)).status).toBe(400);
+  expect(mock).not.toHaveBeenCalled();
+  expect((await (await list()).json()).choices).toEqual(["Demo / api / prod","Demo / jobs / dev"]);
+  expect((await list(link.replace(env,id))).status).toBe(404);
+  const result=await list(link);
+  const {choices,ticket}=await result.json();
+  expect(choices).toEqual(["Demo / api / prod"]);
+  const picked=await POST(req("railway","select",{ticket,index:0},cookie(result)));
+  const saved=req("railway","disconnect",{},cookie(picked));
+  withSession(saved,()=>expect(instance()).toEqual({serviceId,environmentId:env}));
+  await POST(saved);
 });

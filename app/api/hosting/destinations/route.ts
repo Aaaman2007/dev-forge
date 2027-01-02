@@ -15,8 +15,22 @@ const valid=(s:unknown):s is string=>typeof s==="string"&&/^[a-zA-Z0-9_-]{1,100}
 const name=(s:unknown)=>typeof s==="string"&&s.trim()&&!sensitiveLabel(s)&&!/[\x00-\x1F\u202A-\u202E\u2066-\u2069]/.test(s)?s.slice(0,90):"";
 type Row={id:string;name:string};
 type Edges<T>={edges:{node:T}[]};
-type Project=Row&{services:Edges<Row>;environments:Edges<Row>};
-async function discover(host:DestinationHost,token:string,signal:AbortSignal,projectId?:string){
+type Project=Row&{environments:Edges<Row&{serviceInstances:Edges<{serviceId:string;serviceName:string}>}>};
+type Filter={id:string;service?:string;environment?:string};
+function railwayLink(value:unknown):Filter|undefined{
+  if(typeof value!=="string")return;
+  try{
+    const url=new URL(value);
+    if(!["https://railway.app","https://railway.com"].includes(url.origin)||url.username||url.password)return;
+    const path=url.pathname.match(/^\/project\/([^/]+)(?:\/service\/([^/]+))?\/?$/);
+    const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+    const environments=url.searchParams.getAll("environmentId");
+    if(!path||!uuid.test(path[1])||(path[2]&&!uuid.test(path[2]))||
+      environments.length>1||environments.some(id=>!uuid.test(id)))return;
+    return {id:path[1],service:path[2],environment:environments[0]};
+  }catch{return;}
+}
+async function discover(host:DestinationHost,token:string,signal:AbortSignal,filter?:Filter){
   const endpoints={
     railway:"https://backboard.railway.com/graphql/v2",
     render:"https://api.render.com/v1/services?type=web_service&limit=100",
@@ -33,16 +47,23 @@ async function discover(host:DestinationHost,token:string,signal:AbortSignal,pro
   };
   const choices:Choice[]=[];
   if(host==="railway"){
-    const fields="id name services{edges{node{id name}}} environments{edges{node{id name}}}";
+    const fields="id name environments{edges{node{id name serviceInstances{edges{node{serviceId serviceName}}}}}}";
     let projects:Edges<Project>;
-    if(projectId){
-      const data=await read("query($id:String!){project(id:$id){"+fields+"}}",{id:projectId});
+    if(filter){
+      const data=await read("query($id:String!){project(id:$id){"+fields+"}}",{id:filter.id});
       projects={edges:[{node:data.data.project}]};
     }else projects=(await read("query {projects{edges{node{"+fields+"}}}}")).data.projects;
-    for(const {node:p} of projects.edges)for(const {node:s} of p.services.edges)for(const {node:e} of p.environments.edges){
-      if(valid(s.id)&&valid(e.id)&&name(p.name)&&name(s.name)&&name(e.name))
-        choices.push({id:s.id,environment:e.id,label:[name(p.name),name(s.name),name(e.name)].join(" / ")});
-      if(choices.length>=200)return choices;
+    const seen=new Set<string>();
+    for(const {node:p} of projects.edges)for(const {node:e} of p.environments.edges){
+      if(!valid(e.id)||!name(p.name)||!name(e.name)||filter?.environment&&filter.environment!==e.id)continue;
+      for(const {node:s} of e.serviceInstances.edges){
+        if(!valid(s.serviceId)||!name(s.serviceName)||filter?.service&&filter.service!==s.serviceId)continue;
+        const key=s.serviceId+"."+e.id;
+        if(seen.has(key))continue;
+        seen.add(key);
+        choices.push({id:s.serviceId,environment:e.id,label:[name(p.name),name(s.serviceName),name(e.name)].join(" / ")});
+        if(choices.length>=200)return choices;
+      }
     }
   }else{
     for(const row of await read()){
@@ -84,7 +105,7 @@ export function POST(req:Request){return withSession(req,async()=>{
     const existing=selected(host);
     const token=body.token??existing?.token;
     if(typeof token!=="string"||!/^[!-~]{8,4096}$/.test(token))return reply(400);
-    const project=body.project?.match(/^https:\/\/railway\.(?:app|com)\/project\/([a-f0-9-]{36})(?:[/?#]|$)/i)?.[1];
+    const project=railwayLink(body.project);
     if(body.project&&(!project||host!=="railway"))return reply(400);
     const choices=await discover(host,token,AbortSignal.any([req.signal,AbortSignal.timeout(12000)]),project);
     if(!choices.length)return reply(404);
